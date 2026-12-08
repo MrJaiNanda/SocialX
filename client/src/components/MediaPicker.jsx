@@ -26,11 +26,26 @@ export function MediaAttachment({ media }) {
     );
   }
 
+  if (media.type === "photo") {
+    return (
+      <img
+        src={media.value}
+        alt="Photo attachment"
+        className="my-3 max-h-64 max-w-full rounded-xl object-contain"
+      />
+    );
+  }
+
+  if (media.type === "audio") {
+    return <audio controls preload="metadata" src={media.value} className="my-3 max-w-full" />;
+  }
+
   return null;
 }
 
 export default function MediaPicker({ media, onChange }) {
   const inputId = useId();
+  const isGifOrSticker = media?.type === "gif" || media?.type === "sticker";
   const [open, setOpen] = useState(false);
   const [gifUrl, setGifUrl] = useState(media?.type === "gif" ? media.value : "");
   const [error, setError] = useState("");
@@ -80,9 +95,9 @@ export default function MediaPicker({ media, onChange }) {
           aria-expanded={open}
           className="text-sm font-medium text-brand hover:underline"
         >
-          {media ? "Change GIF or sticker" : "Add GIF or sticker"}
+          {isGifOrSticker ? "Change GIF or sticker" : "Add GIF or sticker"}
         </button>
-        {media && (
+        {isGifOrSticker && (
           <button
             type="button"
             onClick={() => {

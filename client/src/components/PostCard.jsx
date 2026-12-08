@@ -4,6 +4,7 @@ import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
+import ReplyAttachmentPicker from "./ReplyAttachmentPicker.jsx";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -37,6 +38,8 @@ export default function PostCard({ post, onPostDeleted }) {
   const [commentDraftMedia, setCommentDraftMedia] = useState(null);
   const [savingComment, setSavingComment] = useState(false);
   const [commentError, setCommentError] = useState("");
+  const [deletingCommentId, setDeletingCommentId] = useState(null);
+  const [deleteCommentError, setDeleteCommentError] = useState("");
 
   const isLiked = user && likes.some((id) => id === user.id || id?._id === user.id);
   const isOwnPost = user && post.author?._id === user.id;
@@ -86,6 +89,21 @@ export default function PostCard({ post, onPostDeleted }) {
     }
   };
 
+  const handleDeleteComment = async (commentId) => {
+    if (!confirm("Delete this reply?")) return;
+    setDeletingCommentId(commentId);
+    setDeleteCommentError("");
+    try {
+      await api.delete(`/posts/${post._id}/comments/${commentId}`);
+      setComments((prev) => prev.filter((comment) => comment._id !== commentId));
+      if (editingCommentId === commentId) setEditingCommentId(null);
+    } catch (err) {
+      setDeleteCommentError(err.response?.data?.message || "Could not delete this reply.");
+    } finally {
+      setDeletingCommentId(null);
+    }
+  };
+
   const handleLike = async () => {
     if (!user) return;
     // Update instantly, then confirm with the server (optimistic update)
@@ -115,8 +133,8 @@ export default function PostCard({ post, onPostDeleted }) {
       setComments(res.data.comments);
       setCommentText("");
       setCommentMedia(null);
-    } catch {
-      setNewCommentError("Could not send this reply. Please try again.");
+    } catch (err) {
+      setNewCommentError(err.response?.data?.message || "Could not send this reply. Please try again.");
     }
   };
 
@@ -244,6 +262,10 @@ export default function PostCard({ post, onPostDeleted }) {
                           media={commentDraftMedia}
                           onChange={setCommentDraftMedia}
                         />
+                        <ReplyAttachmentPicker
+                          media={commentDraftMedia}
+                          onChange={setCommentDraftMedia}
+                        />
                         <MediaAttachment media={commentDraftMedia} />
                         {commentError && <p role="alert" className="text-accent text-xs mt-1">{commentError}</p>}
                         <div className="flex justify-end gap-3 mt-1">
@@ -269,27 +291,51 @@ export default function PostCard({ post, onPostDeleted }) {
                           <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
                           {c.text && <span className="text-ink">{c.text}</span>}
                           <MediaAttachment media={c.media} />
+                          {c.createdAt && (
+                            <time
+                              dateTime={c.createdAt}
+                              title={formatTime(c.createdAt)}
+                              className="mt-1 block break-words text-xs text-subtext"
+                            >
+                              Posted {new Date(c.createdAt).toLocaleString()}
+                            </time>
+                          )}
                         </div>
                         {user && (c.user?._id === user.id || c.user?.id === user.id) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCommentDraft(c.text);
-                              setCommentDraftMedia(c.media || null);
-                              setCommentError("");
-                              setEditingCommentId(c._id);
-                            }}
-                            className="text-xs text-subtext hover:text-brand pt-1"
-                            aria-label="Edit reply"
-                          >
-                            Edit
-                          </button>
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCommentDraft(c.text);
+                                setCommentDraftMedia(c.media || null);
+                                setCommentError("");
+                                setEditingCommentId(c._id);
+                              }}
+                              className="text-xs text-subtext hover:text-brand"
+                              aria-label="Edit reply"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(c._id)}
+                              disabled={deletingCommentId === c._id}
+                              className="text-xs text-subtext hover:text-accent disabled:opacity-50"
+                              aria-label="Delete reply"
+                            >
+                              {deletingCommentId === c._id ? "Deleting..." : "Delete"}
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}
                   </div>
                 </div>
               ))}
+
+              {deleteCommentError && (
+                <p role="alert" className="text-accent text-sm">{deleteCommentError}</p>
+              )}
 
               {user && (
                 <form onSubmit={handleAddComment} className="mt-2">
@@ -309,6 +355,7 @@ export default function PostCard({ post, onPostDeleted }) {
                     </button>
                   </div>
                   <MediaPicker media={commentMedia} onChange={setCommentMedia} />
+                  <ReplyAttachmentPicker media={commentMedia} onChange={setCommentMedia} />
                   <MediaAttachment media={commentMedia} />
                   {newCommentError && (
                     <p role="alert" className="text-accent text-sm mt-2">{newCommentError}</p>

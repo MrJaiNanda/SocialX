@@ -46,6 +46,10 @@ npm run dev              # starts on http://localhost:5000
 - `CLIENT_URL` — the frontend's URL, for CORS (defaults to http://localhost:5173)
 - `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
 
+Reply photos and voice notes are stored as bounded data URLs in MongoDB, like
+profile photos. The application allows resized photos up to roughly 1.2 MB and
+voice-note payloads up to 2 MB.
+
 Set `GIPHY_API_KEY` in `server/.env` for local development and in the backend
 service's environment variables when deployed. The key stays on the server.
 
@@ -85,8 +89,9 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts
-- Edit your own posts and replies
+- Edit your own posts and replies, and delete your own replies
 - Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies
+- Add one photo or recorded voice note to a reply (photos are resized; voice notes are limited to 30 seconds and 2 MB)
 - Visit any user's profile page, edit your bio, and add, change, or remove your profile photo
 - Clean, high-contrast UI (dark ink text on white cards, a single blue accent
   for actions, a red accent reserved for likes/errors) with visible keyboard

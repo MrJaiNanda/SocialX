@@ -5,6 +5,8 @@ import Post from "../models/Post.js";
 const AUTHOR_FIELDS = "username avatarColor profilePhoto";
 const STICKERS = new Set(["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"]);
 const contentNames = { Post: "Posts", Reply: "Replies" };
+const MAX_PHOTO_LENGTH = 1_600_000;
+const MAX_AUDIO_LENGTH = 3_000_000;
 
 const validateContent = (text, media, maxLength, label) => {
   if (typeof text !== "string") return `${label} text must be text.`;
@@ -18,6 +20,18 @@ const validateContent = (text, media, maxLength, label) => {
     return "Choose a valid GIF or sticker.";
   }
   if (media.type === "sticker" && STICKERS.has(media.value)) return null;
+  if (
+    media.type === "photo" &&
+    typeof media.value === "string" &&
+    media.value.length <= MAX_PHOTO_LENGTH &&
+    /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
+  ) return null;
+  if (
+    media.type === "audio" &&
+    typeof media.value === "string" &&
+    media.value.length <= MAX_AUDIO_LENGTH &&
+    /^data:audio\/(?:webm|ogg|mp4|mpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
+  ) return null;
   if (media.type === "gif" && typeof media.value === "string" && media.value.length <= 2000) {
     try {
       if (new URL(media.value).protocol === "https:") return null;
@@ -168,5 +182,25 @@ export const updateComment = async (req, res) => {
     res.json({ comment: post.comments.id(req.params.commentId) });
   } catch (error) {
     res.status(500).json({ message: "Could not update the reply." });
+  }
+};
+
+// DELETE /api/posts/:id/comments/:commentId - only the reply's author can delete it
+export const deleteComment = async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: "Post not found." });
+
+    const comment = post.comments.id(req.params.commentId);
+    if (!comment) return res.status(404).json({ message: "Reply not found." });
+    if (comment.user.toString() !== req.userId) {
+      return res.status(403).json({ message: "You can only delete your own replies." });
+    }
+
+    post.comments.pull(req.params.commentId);
+    await post.save();
+    res.json({ message: "Reply deleted." });
+  } catch (error) {
+    res.status(500).json({ message: "Could not delete the reply." });
   }
 };

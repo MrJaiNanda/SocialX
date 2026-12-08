@@ -27,7 +27,7 @@ const app = express();
 
 // --- Middleware ---
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
-app.use(express.json({ limit: "3mb" }));
+app.use(express.json({ limit: "5mb" }));
 
 // --- Routes ---
 app.use("/api/auth", authRoutes);

@@ -7,6 +7,7 @@ import {
   toggleLike,
   addComment,
   updateComment,
+  deleteComment,
 } from "../controllers/postController.js";
 import { requireAuth } from "../middleware/auth.js";
 
@@ -22,5 +23,6 @@ router.delete("/:id", deletePost);
 router.post("/:id/like", toggleLike);
 router.post("/:id/comments", addComment);
 router.patch("/:id/comments/:commentId", updateComment);
+router.delete("/:id/comments/:commentId", deleteComment);
 
 export default router;
