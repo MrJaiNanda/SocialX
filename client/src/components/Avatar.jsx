@@ -1,7 +1,7 @@
 // Since this simple version doesn't support image uploads,
 // every user is shown as a circle with their first initial,
 // colored with the accent color assigned to them at signup.
-export default function Avatar({ username, color, size = "md" }) {
+export default function Avatar({ username, color, profilePhoto, size = "md" }) {
   const sizeClasses = {
     sm: "w-8 h-8 text-sm",
     md: "w-10 h-10 text-base",
@@ -12,11 +12,15 @@ export default function Avatar({ username, color, size = "md" }) {
 
   return (
     <div
-      className={`${sizeClasses[size]} shrink-0 rounded-full flex items-center justify-center font-semibold text-white`}
+      className={`${sizeClasses[size]} shrink-0 overflow-hidden rounded-full flex items-center justify-center font-semibold text-white`}
       style={{ backgroundColor: color || "#2D5BFF" }}
       aria-hidden="true"
     >
-      {initial}
+      {profilePhoto ? (
+        <img src={profilePhoto} alt="" className="w-full h-full object-cover" />
+      ) : (
+        initial
+      )}
     </div>
   );
 }

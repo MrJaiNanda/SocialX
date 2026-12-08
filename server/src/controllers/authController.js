@@ -17,6 +17,7 @@ const toPublicUser = (user) => ({
   email: user.email,
   bio: user.bio,
   avatarColor: user.avatarColor,
+  profilePhoto: user.profilePhoto,
 });
 
 export const register = async (req, res) => {

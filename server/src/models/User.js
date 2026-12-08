@@ -31,6 +31,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "#2D5BFF",
     },
+    profilePhoto: {
+      type: String,
+      default: null,
+    },
   },
   { timestamps: true }
 );

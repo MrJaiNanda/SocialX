@@ -32,7 +32,7 @@ export default function PostForm({ onPostCreated }) {
   return (
     <form onSubmit={handleSubmit} className="bg-surface border border-border rounded-2xl p-4 mb-6">
       <div className="flex gap-3">
-        <Avatar username={user?.username} color={user?.avatarColor} />
+        <Avatar username={user?.username} color={user?.avatarColor} profilePhoto={user?.profilePhoto} />
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value.slice(0, MAX_LENGTH))}

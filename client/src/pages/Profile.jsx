@@ -17,6 +17,8 @@ export default function Profile() {
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState("");
   const [savingBio, setSavingBio] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState("");
 
   const isOwnProfile = user && user.username === username;
 
@@ -51,6 +53,59 @@ export default function Profile() {
     }
   };
 
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setPhotoError("");
+    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
+      setPhotoError("Choose an image file smaller than 8 MB.");
+      return;
+    }
+
+    setSavingPhoto(true);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const maxDimension = 512;
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not process this image.");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+
+      const profilePhoto = canvas.toDataURL("image/jpeg", 0.85);
+      if (profilePhoto.length > 2_000_000) {
+        throw new Error("This image could not be reduced enough. Try another photo.");
+      }
+
+      const res = await api.patch("/users/me", { profilePhoto });
+      setUser(res.data.user);
+      setProfile((prev) => ({ ...prev, profilePhoto: res.data.user.profilePhoto }));
+    } catch (err) {
+      setPhotoError(err.response?.data?.message || err.message || "Could not update your photo.");
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoError("");
+    setSavingPhoto(true);
+    try {
+      const res = await api.patch("/users/me", { profilePhoto: null });
+      setUser(res.data.user);
+      setProfile((prev) => ({ ...prev, profilePhoto: null }));
+    } catch (err) {
+      setPhotoError(err.response?.data?.message || "Could not remove your photo.");
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
   if (loading) return <p className="text-center text-subtext py-10">Loading profile...</p>;
   if (error) return <p className="text-center text-accent py-10">{error}</p>;
 
@@ -58,7 +113,7 @@ export default function Profile() {
     <div className="max-w-2xl mx-auto px-4 py-6">
       <div className="bg-surface border border-border rounded-2xl p-5 mb-6">
         <div className="flex items-center gap-4">
-          <Avatar username={profile.username} color={profile.avatarColor} size="lg" />
+          <Avatar username={profile.username} color={profile.avatarColor} profilePhoto={profile.profilePhoto} size="lg" />
           <div>
             <h1 className="text-xl font-extrabold text-ink">{profile.username}</h1>
             <p className="text-sm text-subtext">
@@ -67,8 +122,33 @@ export default function Profile() {
                 year: "numeric",
               })}
             </p>
+            {isOwnProfile && (
+              <div className="flex items-center gap-3 mt-2">
+                <label className="text-sm font-medium text-brand hover:underline cursor-pointer">
+                  {savingPhoto ? "Saving..." : profile.profilePhoto ? "Change photo" : "Add profile photo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoChange}
+                    disabled={savingPhoto}
+                    className="sr-only"
+                  />
+                </label>
+                {profile.profilePhoto && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    disabled={savingPhoto}
+                    className="text-sm font-medium text-subtext hover:text-accent disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
+        {photoError && <p role="alert" className="text-sm text-accent mt-3">{photoError}</p>}
 
         {editingBio ? (
           <div className="mt-4">

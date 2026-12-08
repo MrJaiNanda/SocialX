@@ -68,7 +68,7 @@ export default function PostCard({ post, onPostDeleted }) {
   return (
     <article className="bg-surface border border-border rounded-2xl p-4 mb-4">
       <div className="flex gap-3">
-        <Avatar username={post.author?.username} color={post.author?.avatarColor} />
+        <Avatar username={post.author?.username} color={post.author?.avatarColor} profilePhoto={post.author?.profilePhoto} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between">
             <Link
@@ -115,7 +115,7 @@ export default function PostCard({ post, onPostDeleted }) {
             <div className="mt-3 border-t border-border pt-3 space-y-2">
               {comments.map((c) => (
                 <div key={c._id} className="flex gap-2 items-start text-sm">
-                  <Avatar username={c.user?.username} color={c.user?.avatarColor} size="sm" />
+                  <Avatar username={c.user?.username} color={c.user?.avatarColor} profilePhoto={c.user?.profilePhoto} size="sm" />
                   <div className="bg-muted rounded-2xl px-3 py-1.5">
                     <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
                     <span className="text-ink">{c.text}</span>

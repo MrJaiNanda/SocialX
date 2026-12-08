@@ -2,7 +2,7 @@ import Post from "../models/Post.js";
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
-const AUTHOR_FIELDS = "username avatarColor";
+const AUTHOR_FIELDS = "username avatarColor profilePhoto";
 
 // GET /api/posts - the main feed, newest posts first
 export const getFeed = async (req, res) => {

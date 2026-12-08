@@ -24,7 +24,7 @@ export default function Navbar() {
               to={`/profile/${user.username}`}
               className="flex items-center gap-2 text-sm font-medium text-ink hover:text-brand"
             >
-              <Avatar username={user.username} color={user.avatarColor} size="sm" />
+              <Avatar username={user.username} color={user.avatarColor} profilePhoto={user.profilePhoto} size="sm" />
               <span className="hidden sm:inline">{user.username}</span>
             </Link>
             <button
