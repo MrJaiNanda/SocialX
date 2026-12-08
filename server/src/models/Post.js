@@ -1,9 +1,18 @@
 import mongoose from "mongoose";
 
+const mediaSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: ["gif", "sticker"], required: true },
+    value: { type: String, required: true, maxlength: 2000 },
+  },
+  { _id: false }
+);
+
 const commentSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    text: { type: String, required: true, maxlength: 280 },
+    text: { type: String, default: "", maxlength: 280 },
+    media: { type: mediaSchema, default: null },
   },
   { timestamps: true }
 );
@@ -11,7 +20,8 @@ const commentSchema = new mongoose.Schema(
 const postSchema = new mongoose.Schema(
   {
     author: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    text: { type: String, required: true, maxlength: 500 },
+    text: { type: String, default: "", maxlength: 500 },
+    media: { type: mediaSchema, default: null },
     likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     comments: [commentSchema],
   },

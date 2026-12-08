@@ -3,6 +3,33 @@ import Post from "../models/Post.js";
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
 const AUTHOR_FIELDS = "username avatarColor profilePhoto";
+const STICKERS = new Set(["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"]);
+const contentNames = { Post: "Posts", Reply: "Replies" };
+
+const validateContent = (text, media, maxLength, label) => {
+  if (typeof text !== "string") return `${label} text must be text.`;
+  if (text.trim().length > maxLength) {
+    return `${contentNames[label]} must be ${maxLength} characters or fewer.`;
+  }
+  if (media === null || media === undefined) {
+    return text.trim() ? null : `${label} text or media is required.`;
+  }
+  if (!media || typeof media !== "object" || Array.isArray(media)) {
+    return "Choose a valid GIF or sticker.";
+  }
+  if (media.type === "sticker" && STICKERS.has(media.value)) return null;
+  if (media.type === "gif" && typeof media.value === "string" && media.value.length <= 2000) {
+    try {
+      if (new URL(media.value).protocol === "https:") return null;
+    } catch {
+      return "Enter a valid HTTPS GIF image URL.";
+    }
+  }
+  return "Choose a valid HTTPS GIF image URL or sticker.";
+};
+
+const cleanMedia = (media) =>
+  media ? { type: media.type, value: media.value } : null;
 
 // GET /api/posts - the main feed, newest posts first
 export const getFeed = async (req, res) => {
@@ -21,13 +48,15 @@ export const getFeed = async (req, res) => {
 // POST /api/posts - create a new post
 export const createPost = async (req, res) => {
   try {
-    const { text } = req.body;
+    const { text = "", media = null } = req.body;
+    const validationError = validateContent(text, media, 500, "Post");
+    if (validationError) return res.status(400).json({ message: validationError });
 
-    if (!text || !text.trim()) {
-      return res.status(400).json({ message: "Post text cannot be empty." });
-    }
-
-    const post = await Post.create({ author: req.userId, text: text.trim() });
+    const post = await Post.create({
+      author: req.userId,
+      text: text.trim(),
+      media: cleanMedia(media),
+    });
     await post.populate("author", AUTHOR_FIELDS);
 
     res.status(201).json({ post });
@@ -39,21 +68,18 @@ export const createPost = async (req, res) => {
 // PATCH /api/posts/:id - only the post's author can edit it
 export const updatePost = async (req, res) => {
   try {
-    const { text } = req.body;
-    if (typeof text !== "string" || !text.trim()) {
-      return res.status(400).json({ message: "Post text cannot be empty." });
-    }
-    if (text.trim().length > 500) {
-      return res.status(400).json({ message: "Posts must be 500 characters or fewer." });
-    }
-
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
     if (post.author.toString() !== req.userId) {
       return res.status(403).json({ message: "You can only edit your own posts." });
     }
 
+    const { text = post.text, media = post.media } = req.body;
+    const validationError = validateContent(text, media, 500, "Post");
+    if (validationError) return res.status(400).json({ message: validationError });
+
     post.text = text.trim();
+    post.media = cleanMedia(media);
     await post.save();
     res.json({ post });
   } catch (error) {
@@ -102,15 +128,14 @@ export const toggleLike = async (req, res) => {
 // POST /api/posts/:id/comments - add a comment to a post
 export const addComment = async (req, res) => {
   try {
-    const { text } = req.body;
-    if (!text || !text.trim()) {
-      return res.status(400).json({ message: "Comment cannot be empty." });
-    }
+    const { text = "", media = null } = req.body;
+    const validationError = validateContent(text, media, 280, "Reply");
+    if (validationError) return res.status(400).json({ message: validationError });
 
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
 
-    post.comments.push({ user: req.userId, text: text.trim() });
+    post.comments.push({ user: req.userId, text: text.trim(), media: cleanMedia(media) });
     await post.save();
     await post.populate("comments.user", AUTHOR_FIELDS);
 
@@ -123,14 +148,6 @@ export const addComment = async (req, res) => {
 // PATCH /api/posts/:id/comments/:commentId - only the comment's author can edit it
 export const updateComment = async (req, res) => {
   try {
-    const { text } = req.body;
-    if (typeof text !== "string" || !text.trim()) {
-      return res.status(400).json({ message: "Reply cannot be empty." });
-    }
-    if (text.trim().length > 280) {
-      return res.status(400).json({ message: "Replies must be 280 characters or fewer." });
-    }
-
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
 
@@ -140,7 +157,12 @@ export const updateComment = async (req, res) => {
       return res.status(403).json({ message: "You can only edit your own replies." });
     }
 
+    const { text = comment.text, media = comment.media } = req.body;
+    const validationError = validateContent(text, media, 280, "Reply");
+    if (validationError) return res.status(400).json({ message: validationError });
+
     comment.text = text.trim();
+    comment.media = cleanMedia(media);
     await post.save();
     await post.populate("comments.user", AUTHOR_FIELDS);
     res.json({ comment: post.comments.id(req.params.commentId) });

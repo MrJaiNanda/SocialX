@@ -2,6 +2,7 @@ import { useState } from "react";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
+import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 
 const MAX_LENGTH = 500;
 
@@ -9,18 +10,20 @@ const MAX_LENGTH = 500;
 export default function PostForm({ onPostCreated }) {
   const { user } = useAuth();
   const [text, setText] = useState("");
+  const [media, setMedia] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() && !media) return;
 
     setSubmitting(true);
     setError("");
     try {
-      const res = await api.post("/posts", { text });
+      const res = await api.post("/posts", { text, media });
       setText("");
+      setMedia(null);
       onPostCreated(res.data.post);
     } catch (err) {
       setError(err.response?.data?.message || "Could not post that. Try again.");
@@ -41,6 +44,8 @@ export default function PostForm({ onPostCreated }) {
           className="flex-1 resize-none bg-transparent text-ink placeholder:text-subtext focus:outline-none text-base"
         />
       </div>
+      <MediaPicker media={media} onChange={setMedia} />
+      <MediaAttachment media={media} />
 
       {error && <p className="text-accent text-sm mt-2">{error}</p>}
 
@@ -50,7 +55,7 @@ export default function PostForm({ onPostCreated }) {
         </span>
         <button
           type="submit"
-          disabled={!text.trim() || submitting}
+          disabled={(!text.trim() && !media) || submitting}
           className="bg-brand text-white text-sm font-semibold px-5 py-2 rounded-full hover:bg-brand-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {submitting ? "Posting..." : "Post"}

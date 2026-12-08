@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
+import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -21,14 +22,19 @@ export default function PostCard({ post, onPostDeleted }) {
   const [likes, setLikes] = useState(post.likes || []);
   const [comments, setComments] = useState(post.comments || []);
   const [postText, setPostText] = useState(post.text);
+  const [postMedia, setPostMedia] = useState(post.media || null);
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [commentMedia, setCommentMedia] = useState(null);
+  const [newCommentError, setNewCommentError] = useState("");
   const [editingPost, setEditingPost] = useState(false);
   const [postDraft, setPostDraft] = useState(post.text);
+  const [postDraftMedia, setPostDraftMedia] = useState(post.media || null);
   const [savingPost, setSavingPost] = useState(false);
   const [postError, setPostError] = useState("");
   const [editingCommentId, setEditingCommentId] = useState(null);
   const [commentDraft, setCommentDraft] = useState("");
+  const [commentDraftMedia, setCommentDraftMedia] = useState(null);
   const [savingComment, setSavingComment] = useState(false);
   const [commentError, setCommentError] = useState("");
 
@@ -37,13 +43,17 @@ export default function PostCard({ post, onPostDeleted }) {
 
   const handleSavePost = async (e) => {
     e.preventDefault();
-    if (!postDraft.trim()) return;
+    if (!postDraft.trim() && !postDraftMedia) return;
 
     setSavingPost(true);
     setPostError("");
     try {
-      const res = await api.patch(`/posts/${post._id}`, { text: postDraft });
+      const res = await api.patch(`/posts/${post._id}`, {
+        text: postDraft,
+        media: postDraftMedia,
+      });
       setPostText(res.data.post.text);
+      setPostMedia(res.data.post.media || null);
       setEditingPost(false);
     } catch (err) {
       setPostError(err.response?.data?.message || "Could not update this post.");
@@ -54,20 +64,21 @@ export default function PostCard({ post, onPostDeleted }) {
 
   const handleSaveComment = async (e, commentId) => {
     e.preventDefault();
-    if (!commentDraft.trim()) return;
+    if (!commentDraft.trim() && !commentDraftMedia) return;
 
     setSavingComment(true);
     setCommentError("");
     try {
       const res = await api.patch(
         `/posts/${post._id}/comments/${commentId}`,
-        { text: commentDraft }
+        { text: commentDraft, media: commentDraftMedia }
       );
       setComments((prev) =>
         prev.map((comment) => comment._id === commentId ? res.data.comment : comment)
       );
       setEditingCommentId(null);
       setCommentDraft("");
+      setCommentDraftMedia(null);
     } catch (err) {
       setCommentError(err.response?.data?.message || "Could not update this reply.");
     } finally {
@@ -94,13 +105,18 @@ export default function PostCard({ post, onPostDeleted }) {
 
   const handleAddComment = async (e) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (!commentText.trim() && !commentMedia) return;
+    setNewCommentError("");
     try {
-      const res = await api.post(`/posts/${post._id}/comments`, { text: commentText });
+      const res = await api.post(`/posts/${post._id}/comments`, {
+        text: commentText,
+        media: commentMedia,
+      });
       setComments(res.data.comments);
       setCommentText("");
+      setCommentMedia(null);
     } catch {
-      // Silently ignore; the comment box just keeps the typed text
+      setNewCommentError("Could not send this reply. Please try again.");
     }
   };
 
@@ -133,6 +149,7 @@ export default function PostCard({ post, onPostDeleted }) {
                   <button
                     onClick={() => {
                       setPostDraft(postText);
+                      setPostDraftMedia(postMedia);
                       setPostError("");
                       setEditingPost(true);
                     }}
@@ -163,6 +180,8 @@ export default function PostCard({ post, onPostDeleted }) {
                 aria-label="Edit post text"
                 className="w-full resize-y bg-muted rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
               />
+              <MediaPicker media={postDraftMedia} onChange={setPostDraftMedia} />
+              <MediaAttachment media={postDraftMedia} />
               {postError && <p role="alert" className="text-accent text-sm mt-1">{postError}</p>}
               <div className="flex justify-end gap-3 mt-2">
                 <button
@@ -174,7 +193,7 @@ export default function PostCard({ post, onPostDeleted }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={!postDraft.trim() || savingPost}
+                  disabled={(!postDraft.trim() && !postDraftMedia) || savingPost}
                   className="text-sm font-semibold text-brand disabled:opacity-40"
                 >
                   {savingPost ? "Saving..." : "Save"}
@@ -182,7 +201,10 @@ export default function PostCard({ post, onPostDeleted }) {
               </div>
             </form>
           ) : (
-            <p className="text-ink mt-1 whitespace-pre-wrap break-words">{postText}</p>
+            <>
+              {postText && <p className="text-ink mt-1 whitespace-pre-wrap break-words">{postText}</p>}
+              <MediaAttachment media={postMedia} />
+            </>
           )}
 
           <div className="flex items-center gap-5 mt-3 text-sm">
@@ -218,6 +240,11 @@ export default function PostCard({ post, onPostDeleted }) {
                           aria-label="Edit reply"
                           className="w-full bg-muted rounded-full px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                         />
+                        <MediaPicker
+                          media={commentDraftMedia}
+                          onChange={setCommentDraftMedia}
+                        />
+                        <MediaAttachment media={commentDraftMedia} />
                         {commentError && <p role="alert" className="text-accent text-xs mt-1">{commentError}</p>}
                         <div className="flex justify-end gap-3 mt-1">
                           <button
@@ -229,7 +256,7 @@ export default function PostCard({ post, onPostDeleted }) {
                           </button>
                           <button
                             type="submit"
-                            disabled={!commentDraft.trim() || savingComment}
+                            disabled={(!commentDraft.trim() && !commentDraftMedia) || savingComment}
                             className="text-xs font-semibold text-brand disabled:opacity-40"
                           >
                             {savingComment ? "Saving..." : "Save"}
@@ -238,15 +265,17 @@ export default function PostCard({ post, onPostDeleted }) {
                       </form>
                     ) : (
                       <div className="flex items-start gap-2">
-                        <div className="bg-muted rounded-2xl px-3 py-1.5 break-words">
+                        <div className="min-w-0 bg-muted rounded-2xl px-3 py-1.5 break-words">
                           <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
-                          <span className="text-ink">{c.text}</span>
+                          {c.text && <span className="text-ink">{c.text}</span>}
+                          <MediaAttachment media={c.media} />
                         </div>
                         {user && (c.user?._id === user.id || c.user?.id === user.id) && (
                           <button
                             type="button"
                             onClick={() => {
                               setCommentDraft(c.text);
+                              setCommentDraftMedia(c.media || null);
                               setCommentError("");
                               setEditingCommentId(c._id);
                             }}
@@ -263,20 +292,27 @@ export default function PostCard({ post, onPostDeleted }) {
               ))}
 
               {user && (
-                <form onSubmit={handleAddComment} className="flex gap-2 mt-2">
-                  <input
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value.slice(0, 280))}
-                    placeholder="Write a comment..."
-                    className="flex-1 bg-muted rounded-full px-4 py-1.5 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!commentText.trim()}
-                    className="text-sm font-semibold text-brand disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Send
-                  </button>
+                <form onSubmit={handleAddComment} className="mt-2">
+                  <div className="flex gap-2">
+                    <input
+                      value={commentText}
+                      onChange={(e) => setCommentText(e.target.value.slice(0, 280))}
+                      placeholder="Write a reply..."
+                      className="min-w-0 flex-1 bg-muted rounded-full px-4 py-1.5 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!commentText.trim() && !commentMedia}
+                      className="text-sm font-semibold text-brand disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Send
+                    </button>
+                  </div>
+                  <MediaPicker media={commentMedia} onChange={setCommentMedia} />
+                  <MediaAttachment media={commentMedia} />
+                  {newCommentError && (
+                    <p role="alert" className="text-accent text-sm mt-2">{newCommentError}</p>
+                  )}
                 </form>
               )}
             </div>

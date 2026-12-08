@@ -44,6 +44,10 @@ npm run dev              # starts on http://localhost:5000
 - `JWT_SECRET` — any long random string, used to sign login tokens
 - `PORT` — defaults to 5000
 - `CLIENT_URL` — the frontend's URL, for CORS (defaults to http://localhost:5173)
+- `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
+
+Set `GIPHY_API_KEY` in `server/.env` for local development and in the backend
+service's environment variables when deployed. The key stays on the server.
 
 ## 3. Run the frontend
 
@@ -82,6 +86,7 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Comment on posts
 - Delete your own posts
 - Edit your own posts and replies
+- Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies
 - Visit any user's profile page, edit your bio, and add, change, or remove your profile photo
 - Clean, high-contrast UI (dark ink text on white cards, a single blue accent
   for actions, a red accent reserved for likes/errors) with visible keyboard
