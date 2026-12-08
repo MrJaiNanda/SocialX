@@ -20,11 +20,60 @@ export default function PostCard({ post, onPostDeleted }) {
   const { user } = useAuth();
   const [likes, setLikes] = useState(post.likes || []);
   const [comments, setComments] = useState(post.comments || []);
+  const [postText, setPostText] = useState(post.text);
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [editingPost, setEditingPost] = useState(false);
+  const [postDraft, setPostDraft] = useState(post.text);
+  const [savingPost, setSavingPost] = useState(false);
+  const [postError, setPostError] = useState("");
+  const [editingCommentId, setEditingCommentId] = useState(null);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [savingComment, setSavingComment] = useState(false);
+  const [commentError, setCommentError] = useState("");
 
   const isLiked = user && likes.some((id) => id === user.id || id?._id === user.id);
   const isOwnPost = user && post.author?._id === user.id;
+
+  const handleSavePost = async (e) => {
+    e.preventDefault();
+    if (!postDraft.trim()) return;
+
+    setSavingPost(true);
+    setPostError("");
+    try {
+      const res = await api.patch(`/posts/${post._id}`, { text: postDraft });
+      setPostText(res.data.post.text);
+      setEditingPost(false);
+    } catch (err) {
+      setPostError(err.response?.data?.message || "Could not update this post.");
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  const handleSaveComment = async (e, commentId) => {
+    e.preventDefault();
+    if (!commentDraft.trim()) return;
+
+    setSavingComment(true);
+    setCommentError("");
+    try {
+      const res = await api.patch(
+        `/posts/${post._id}/comments/${commentId}`,
+        { text: commentDraft }
+      );
+      setComments((prev) =>
+        prev.map((comment) => comment._id === commentId ? res.data.comment : comment)
+      );
+      setEditingCommentId(null);
+      setCommentDraft("");
+    } catch (err) {
+      setCommentError(err.response?.data?.message || "Could not update this reply.");
+    } finally {
+      setSavingComment(false);
+    }
+  };
 
   const handleLike = async () => {
     if (!user) return;
@@ -80,18 +129,61 @@ export default function PostCard({ post, onPostDeleted }) {
             <div className="flex items-center gap-2">
               <span className="text-xs text-subtext">{formatTime(post.createdAt)}</span>
               {isOwnPost && (
-                <button
-                  onClick={handleDelete}
-                  className="text-xs text-subtext hover:text-accent"
-                  aria-label="Delete post"
-                >
-                  Delete
-                </button>
+                <>
+                  <button
+                    onClick={() => {
+                      setPostDraft(postText);
+                      setPostError("");
+                      setEditingPost(true);
+                    }}
+                    className="text-xs text-subtext hover:text-brand"
+                    aria-label="Edit post"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={handleDelete}
+                    className="text-xs text-subtext hover:text-accent"
+                    aria-label="Delete post"
+                  >
+                    Delete
+                  </button>
+                </>
               )}
             </div>
           </div>
 
-          <p className="text-ink mt-1 whitespace-pre-wrap break-words">{post.text}</p>
+          {editingPost ? (
+            <form onSubmit={handleSavePost} className="mt-2">
+              <textarea
+                value={postDraft}
+                onChange={(e) => setPostDraft(e.target.value.slice(0, 500))}
+                rows={3}
+                maxLength={500}
+                aria-label="Edit post text"
+                className="w-full resize-y bg-muted rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+              />
+              {postError && <p role="alert" className="text-accent text-sm mt-1">{postError}</p>}
+              <div className="flex justify-end gap-3 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPost(false)}
+                  className="text-sm text-subtext hover:text-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!postDraft.trim() || savingPost}
+                  className="text-sm font-semibold text-brand disabled:opacity-40"
+                >
+                  {savingPost ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="text-ink mt-1 whitespace-pre-wrap break-words">{postText}</p>
+          )}
 
           <div className="flex items-center gap-5 mt-3 text-sm">
             <button
@@ -116,9 +208,56 @@ export default function PostCard({ post, onPostDeleted }) {
               {comments.map((c) => (
                 <div key={c._id} className="flex gap-2 items-start text-sm">
                   <Avatar username={c.user?.username} color={c.user?.avatarColor} profilePhoto={c.user?.profilePhoto} size="sm" />
-                  <div className="bg-muted rounded-2xl px-3 py-1.5">
-                    <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
-                    <span className="text-ink">{c.text}</span>
+                  <div className="min-w-0 flex-1">
+                    {editingCommentId === c._id ? (
+                      <form onSubmit={(e) => handleSaveComment(e, c._id)}>
+                        <input
+                          value={commentDraft}
+                          onChange={(e) => setCommentDraft(e.target.value.slice(0, 280))}
+                          maxLength={280}
+                          aria-label="Edit reply"
+                          className="w-full bg-muted rounded-full px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                        />
+                        {commentError && <p role="alert" className="text-accent text-xs mt-1">{commentError}</p>}
+                        <div className="flex justify-end gap-3 mt-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingCommentId(null)}
+                            className="text-xs text-subtext hover:text-ink"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!commentDraft.trim() || savingComment}
+                            className="text-xs font-semibold text-brand disabled:opacity-40"
+                          >
+                            {savingComment ? "Saving..." : "Save"}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex items-start gap-2">
+                        <div className="bg-muted rounded-2xl px-3 py-1.5 break-words">
+                          <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
+                          <span className="text-ink">{c.text}</span>
+                        </div>
+                        {user && (c.user?._id === user.id || c.user?.id === user.id) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCommentDraft(c.text);
+                              setCommentError("");
+                              setEditingCommentId(c._id);
+                            }}
+                            className="text-xs text-subtext hover:text-brand pt-1"
+                            aria-label="Edit reply"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

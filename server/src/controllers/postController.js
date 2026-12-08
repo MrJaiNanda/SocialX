@@ -36,6 +36,31 @@ export const createPost = async (req, res) => {
   }
 };
 
+// PATCH /api/posts/:id - only the post's author can edit it
+export const updatePost = async (req, res) => {
+  try {
+    const { text } = req.body;
+    if (typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ message: "Post text cannot be empty." });
+    }
+    if (text.trim().length > 500) {
+      return res.status(400).json({ message: "Posts must be 500 characters or fewer." });
+    }
+
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: "Post not found." });
+    if (post.author.toString() !== req.userId) {
+      return res.status(403).json({ message: "You can only edit your own posts." });
+    }
+
+    post.text = text.trim();
+    await post.save();
+    res.json({ post });
+  } catch (error) {
+    res.status(500).json({ message: "Could not update the post." });
+  }
+};
+
 // DELETE /api/posts/:id - only the post's author can delete it
 export const deletePost = async (req, res) => {
   try {
@@ -92,5 +117,34 @@ export const addComment = async (req, res) => {
     res.status(201).json({ comments: post.comments });
   } catch (error) {
     res.status(500).json({ message: "Could not add your comment." });
+  }
+};
+
+// PATCH /api/posts/:id/comments/:commentId - only the comment's author can edit it
+export const updateComment = async (req, res) => {
+  try {
+    const { text } = req.body;
+    if (typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ message: "Reply cannot be empty." });
+    }
+    if (text.trim().length > 280) {
+      return res.status(400).json({ message: "Replies must be 280 characters or fewer." });
+    }
+
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: "Post not found." });
+
+    const comment = post.comments.id(req.params.commentId);
+    if (!comment) return res.status(404).json({ message: "Reply not found." });
+    if (comment.user.toString() !== req.userId) {
+      return res.status(403).json({ message: "You can only edit your own replies." });
+    }
+
+    comment.text = text.trim();
+    await post.save();
+    await post.populate("comments.user", AUTHOR_FIELDS);
+    res.json({ comment: post.comments.id(req.params.commentId) });
+  } catch (error) {
+    res.status(500).json({ message: "Could not update the reply." });
   }
 };

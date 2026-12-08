@@ -81,6 +81,7 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts
+- Edit your own posts and replies
 - Visit any user's profile page, edit your bio, and add, change, or remove your profile photo
 - Clean, high-contrast UI (dark ink text on white cards, a single blue accent
   for actions, a red accent reserved for likes/errors) with visible keyboard
