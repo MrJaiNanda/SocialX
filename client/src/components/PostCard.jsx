@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -40,6 +40,15 @@ export default function PostCard({ post, onPostDeleted }) {
   const [commentError, setCommentError] = useState("");
   const [deletingCommentId, setDeletingCommentId] = useState(null);
   const [deleteCommentError, setDeleteCommentError] = useState("");
+
+  useEffect(() => setLikes(post.likes || []), [post.likes]);
+  useEffect(() => setComments(post.comments || []), [post.comments]);
+  useEffect(() => {
+    if (!editingPost) {
+      setPostText(post.text);
+      setPostMedia(post.media || null);
+    }
+  }, [editingPost, post.media, post.text]);
 
   const isLiked = user && likes.some((id) => id === user.id || id?._id === user.id);
   const isOwnPost = user && post.author?._id === user.id;
