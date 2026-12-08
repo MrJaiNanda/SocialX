@@ -95,7 +95,7 @@ export default function MediaPicker({ media, onChange }) {
           aria-expanded={open}
           className="text-sm font-medium text-brand hover:underline"
         >
-          {isGifOrSticker ? "Change GIF or sticker" : "Add GIF or sticker"}
+          {isGifOrSticker ? "Change GIF" : "Add GIF"}
         </button>
         {isGifOrSticker && (
           <button

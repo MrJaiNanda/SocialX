@@ -176,7 +176,7 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
           </button>
         )}
         {recording && <span role="status" className="text-xs text-accent">Recording (30 sec max)...</span>}
-        {media && (
+        {media && media.type !== "gif" && media.type !== "sticker" && (
           <button
             type="button"
             onClick={() => {
