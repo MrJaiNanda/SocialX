@@ -5,6 +5,43 @@ const MAX_PHOTO_DATA_LENGTH = 1_600_000;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_RECORDING_MS = 30_000;
 
+function PhotoIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+    >
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8.5" cy="9" r="1.5" />
+      <path d="m21 15-5-5L5 20" />
+    </svg>
+  );
+}
+
+function MicrophoneIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+    >
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8" />
+    </svg>
+  );
+}
+
 const readAsDataUrl = (blob) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -145,8 +182,9 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
           type="button"
           onClick={() => fileInput.current?.click()}
           disabled={savingPhoto || recording}
-          className="text-sm font-medium text-brand hover:underline disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline disabled:opacity-50"
         >
+          <PhotoIcon />
           {savingPhoto ? "Preparing photo..." : "Add photo"}
         </button>
         <input
@@ -162,8 +200,9 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
             type="button"
             onClick={startRecording}
             disabled={savingPhoto}
-            className="text-sm font-medium text-brand hover:underline disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline disabled:opacity-50"
           >
+            <MicrophoneIcon />
             Record voice note
           </button>
         ) : (
