@@ -35,13 +35,19 @@ export function MediaAttachment({ media }) {
 
   if (media.type === "gif") {
     return (
-      <img
-        src={media.value}
-        alt="GIF"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        className="max-w-full max-h-64 rounded-xl object-contain my-3"
-      />
+      <div className="relative my-3 inline-block max-w-full">
+        <img
+          src={media.value}
+          alt="GIF"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="max-w-full max-h-64 rounded-xl object-contain"
+        />
+        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-ink/80 px-2 py-1 text-xs font-semibold text-white">
+          <GifIcon />
+          GIF
+        </span>
+      </div>
     );
   }
 

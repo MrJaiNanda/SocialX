@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
-import ReplyAttachmentPicker from "./ReplyAttachmentPicker.jsx";
+import AttachmentPicker from "./AttachmentPicker.jsx";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -40,9 +40,14 @@ export default function PostCard({ post, onPostDeleted }) {
   const [commentError, setCommentError] = useState("");
   const [deletingCommentId, setDeletingCommentId] = useState(null);
   const [deleteCommentError, setDeleteCommentError] = useState("");
+  const [pressFocused, setPressFocused] = useState(false);
+  const pressTimer = useRef(null);
 
   useEffect(() => setLikes(post.likes || []), [post.likes]);
   useEffect(() => setComments(post.comments || []), [post.comments]);
+  useEffect(() => () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+  }, []);
   useEffect(() => {
     if (!editingPost) {
       setPostText(post.text);
@@ -52,6 +57,26 @@ export default function PostCard({ post, onPostDeleted }) {
 
   const isLiked = user && likes.some((id) => id === user.id || id?._id === user.id);
   const isOwnPost = user && post.author?._id === user.id;
+
+  const handleCardPointerDown = (event) => {
+    if (
+      event.pointerType !== "touch" ||
+      event.target.closest("button, a, input, textarea, select, form, [contenteditable='true']")
+    ) return;
+
+    const card = event.currentTarget;
+    pressTimer.current = setTimeout(() => {
+      pressTimer.current = null;
+      setPressFocused(true);
+      card.focus({ preventScroll: true });
+    }, 500);
+  };
+
+  const handleCardPointerEnd = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+    setPressFocused(false);
+  };
 
   const handleSavePost = async (e) => {
     e.preventDefault();
@@ -158,7 +183,16 @@ export default function PostCard({ post, onPostDeleted }) {
   };
 
   return (
-    <article className="bg-surface border border-border rounded-2xl p-4 mb-4">
+    <article
+      tabIndex={0}
+      aria-label={`Post by ${post.author?.username || "Unknown"}`}
+      onPointerDown={handleCardPointerDown}
+      onPointerUp={handleCardPointerEnd}
+      onPointerCancel={handleCardPointerEnd}
+      className={`bg-surface border border-border rounded-2xl p-4 mb-4 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+        pressFocused ? "relative z-10 scale-[1.01] ring-2 ring-brand shadow-lg" : ""
+      }`}
+    >
       <div className="flex gap-3">
         <Avatar username={post.author?.username} color={post.author?.avatarColor} profilePhoto={post.author?.profilePhoto} />
         <div className="flex-1 min-w-0">
@@ -208,6 +242,7 @@ export default function PostCard({ post, onPostDeleted }) {
                 className="w-full resize-y bg-muted rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
               />
               <MediaPicker media={postDraftMedia} onChange={setPostDraftMedia} />
+              <AttachmentPicker media={postDraftMedia} onChange={setPostDraftMedia} />
               <MediaAttachment media={postDraftMedia} />
               {postError && <p role="alert" className="text-accent text-sm mt-1">{postError}</p>}
               <div className="flex justify-end gap-3 mt-2">
@@ -271,7 +306,7 @@ export default function PostCard({ post, onPostDeleted }) {
                           media={commentDraftMedia}
                           onChange={setCommentDraftMedia}
                         />
-                        <ReplyAttachmentPicker
+                        <AttachmentPicker
                           media={commentDraftMedia}
                           onChange={setCommentDraftMedia}
                         />
@@ -364,7 +399,7 @@ export default function PostCard({ post, onPostDeleted }) {
                     </button>
                   </div>
                   <MediaPicker media={commentMedia} onChange={setCommentMedia} />
-                  <ReplyAttachmentPicker media={commentMedia} onChange={setCommentMedia} />
+                  <AttachmentPicker media={commentMedia} onChange={setCommentMedia} />
                   <MediaAttachment media={commentMedia} />
                   {newCommentError && (
                     <p role="alert" className="text-accent text-sm mt-2">{newCommentError}</p>

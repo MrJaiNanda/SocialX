@@ -76,7 +76,7 @@ async function preparePhoto(file) {
   }
 }
 
-export default function ReplyAttachmentPicker({ media, onChange }) {
+export default function AttachmentPicker({ media, onChange }) {
   const fileInput = useRef(null);
   const recorder = useRef(null);
   const chunks = useRef([]);
@@ -193,7 +193,7 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
           accept="image/*"
           onChange={handlePhotoChange}
           className="sr-only"
-          aria-label="Choose a reply photo"
+          aria-label="Choose a photo"
         />
         {!recording ? (
           <button

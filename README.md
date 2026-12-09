@@ -90,8 +90,9 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Comment on posts
 - Delete your own posts
 - Edit your own posts and replies, and delete your own replies
-- Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies
-- Add one photo or recorded voice note to a reply (photos are resized; voice notes are limited to 30 seconds and 2 MB)
+- Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies; GIF attachments display a badge
+- Add one photo or recorded voice note when editing a post or writing a reply (photos are resized; voice notes are limited to 30 seconds and 2 MB)
+- Long-press a post on a touch device to bring it into focus
 - Visit any user's profile page, edit your bio, and add, change, or remove your profile photo
 - Clean, high-contrast UI (dark ink text on white cards, a single blue accent
   for actions, a red accent reserved for likes/errors) with visible keyboard
