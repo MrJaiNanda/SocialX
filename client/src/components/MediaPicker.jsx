@@ -3,6 +3,25 @@ import api from "../api/axios.js";
 
 export const STICKERS = ["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"];
 
+function GifIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M8 9v6m-3-3h6" />
+      <path d="M14 9h4v6h-4z" />
+    </svg>
+  );
+}
+
 export function MediaAttachment({ media }) {
   if (!media) return null;
 
@@ -93,8 +112,9 @@ export default function MediaPicker({ media, onChange }) {
           type="button"
           onClick={togglePicker}
           aria-expanded={open}
-          className="text-sm font-medium text-brand hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline"
         >
+          <GifIcon />
           {isGifOrSticker ? "Change GIF" : "Add GIF"}
         </button>
         {isGifOrSticker && (
