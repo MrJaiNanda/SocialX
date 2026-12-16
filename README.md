@@ -64,6 +64,11 @@ SocialX is an installable PWA (Chrome on Android/desktop, and supported home
 screen browsers on iOS). Push alerts require the user to install where the
 platform requires it and explicitly enable notifications. Login sessions use
 the app's existing seven-day JWT lifetime.
+Email verification is available to existing and new users when the SMTP
+variables are configured. Email codes expire after 10 minutes, allow five
+attempts, and can be requested once per minute per account. Phone verification
+is not enabled yet; it can be added later with an SMS provider that does not
+depend on a personal Android phone.
 
 ## 3. Run the frontend
 
@@ -104,6 +109,9 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Install SocialX as a PWA and opt in to push notifications for followed users' posts, replies and likes on your posts, and new followers
 - Switch between light and dark themes; your choice is saved on this device
 - Set up to 10 feed topics; the For You feed also learns topic signals from your posts and followed accounts
+- Use the responsive Settings page to manage appearance, feed topics, app installation, and push notifications
+- Search people by username or display name, with relevant matches and followed accounts prioritized
+- Verify account email with expiring OTPs; an email-verified badge appears on profiles
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts

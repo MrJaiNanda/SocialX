@@ -17,9 +17,16 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
+      lowercase: true,
       trim: true,
       minlength: 3,
       maxlength: 20,
+    },
+    displayName: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 50,
     },
     email: {
       type: String,
@@ -28,6 +35,14 @@ const userSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailVerificationCodeHash: { type: String, default: null },
+    emailVerificationExpiresAt: { type: Date, default: null },
+    emailVerificationRequestedAt: { type: Date, default: null },
+    emailVerificationAttempts: { type: Number, default: 0 },
     password: {
       type: String,
       required: true, // stored as a bcrypt hash

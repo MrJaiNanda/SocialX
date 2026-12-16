@@ -42,10 +42,17 @@ export default function Register() {
             required
             minLength={3}
             maxLength={20}
+            pattern="[A-Za-z0-9_]{3,20}"
+            autoCapitalize="none"
+            autoComplete="username"
+            aria-describedby="username-help"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             className="w-full border border-border rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-brand"
           />
+          <p id="username-help" className="mt-1 text-xs text-subtext">
+            3–20 letters, numbers, or underscores. Usernames are unique and case-insensitive.
+          </p>
         </div>
 
         <div>

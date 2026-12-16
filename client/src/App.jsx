@@ -6,10 +6,15 @@ import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Profile from "./pages/Profile.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
+import Settings from "./pages/Settings.jsx";
+import Search from "./pages/Search.jsx";
+import { useAuth } from "./context/AuthContext.jsx";
 
 export default function App() {
+  const { user } = useAuth();
+
   return (
-    <div className="min-h-screen bg-muted">
+    <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
       <Navbar />
       <Routes>
         <Route
@@ -17,6 +22,22 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Feed />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <Settings />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/search"
+          element={
+            <ProtectedRoute>
+              <Search />
             </ProtectedRoute>
           }
         />

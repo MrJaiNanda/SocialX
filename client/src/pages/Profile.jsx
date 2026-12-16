@@ -4,6 +4,7 @@ import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "../components/Avatar.jsx";
 import PostCard from "../components/PostCard.jsx";
+import VerificationBadges from "../components/VerificationBadges.jsx";
 
 export default function Profile() {
   const { username } = useParams();
@@ -21,9 +22,6 @@ export default function Profile() {
   const [photoError, setPhotoError] = useState("");
   const [savingFollow, setSavingFollow] = useState(false);
   const [followError, setFollowError] = useState("");
-  const [topicsDraft, setTopicsDraft] = useState("");
-  const [savingTopics, setSavingTopics] = useState(false);
-  const [topicsError, setTopicsError] = useState("");
 
   const isOwnProfile = user && user.username === username;
 
@@ -35,7 +33,6 @@ export default function Profile() {
         setProfile(res.data.user);
         setPosts(res.data.posts);
         setBioDraft(res.data.user.bio || "");
-        setTopicsDraft((res.data.user.interests || []).join("\n"));
       })
       .catch(() => setError("This profile could not be found."))
       .finally(() => setLoading(false));
@@ -56,32 +53,6 @@ export default function Profile() {
       alert("Could not save your bio.");
     } finally {
       setSavingBio(false);
-    }
-  };
-
-  const handleSaveTopics = async () => {
-    const interests = topicsDraft
-      .split(/[\n,]/)
-      .map((topic) => topic.trim())
-      .filter(Boolean);
-    if (interests.length > 10 || interests.some((topic) => topic.length > 40)) {
-      setTopicsError("Add up to 10 topics, each 40 characters or fewer.");
-      return;
-    }
-
-    setSavingTopics(true);
-    setTopicsError("");
-    try {
-      const res = await api.patch("/users/me", { interests });
-      setUser(res.data.user);
-      setProfile((current) => ({ ...current, interests: res.data.user.interests }));
-      setTopicsDraft(res.data.user.interests.join("\n"));
-    } catch (topicsRequestError) {
-      setTopicsError(
-        topicsRequestError.response?.data?.message || "Could not save your topics."
-      );
-    } finally {
-      setSavingTopics(false);
     }
   };
 
@@ -164,7 +135,13 @@ export default function Profile() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <Avatar username={profile.username} color={profile.avatarColor} profilePhoto={profile.profilePhoto} size="lg" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-extrabold text-ink">{profile.username}</h1>
+            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-ink">
+              <span>{profile.displayName || profile.username}</span>
+              <VerificationBadges
+                emailVerified={profile.emailVerified}
+              />
+            </h1>
+            <p className="text-sm text-subtext">@{profile.username}</p>
             <p className="text-sm text-subtext">
               Joined {new Date(profile.createdAt).toLocaleDateString(undefined, {
                 month: "long",
@@ -254,38 +231,6 @@ export default function Profile() {
               </button>
             )}
           </div>
-        )}
-        {isOwnProfile && (
-          <section className="mt-5 border-t border-border pt-4">
-            <h2 className="text-sm font-semibold text-ink">Topics for your feed</h2>
-            <p className="mt-1 text-sm text-subtext">
-              Add topics you care about, one per line. SocialX also learns topic signals from your posts and posts by accounts you follow.
-            </p>
-            <textarea
-              value={topicsDraft}
-              onChange={(event) => {
-                setTopicsDraft(event.target.value);
-                setTopicsError("");
-              }}
-              rows={3}
-              maxLength={500}
-              placeholder={"Technology\nTravel\nCooking"}
-              aria-label="Your feed topics"
-              className="mt-3 w-full rounded-lg border border-border bg-surface px-3 py-2 text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand"
-            />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <span className="text-xs text-subtext">Up to 10 topics, 40 characters each</span>
-              <button
-                type="button"
-                onClick={handleSaveTopics}
-                disabled={savingTopics}
-                className="min-h-10 rounded-full bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
-              >
-                {savingTopics ? "Saving..." : "Save topics"}
-              </button>
-            </div>
-            {topicsError && <p role="alert" className="mt-2 text-sm text-accent">{topicsError}</p>}
-          </section>
         )}
       </div>
 

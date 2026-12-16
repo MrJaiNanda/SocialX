@@ -40,25 +40,39 @@ const createMailer = () => {
 const toPublicUser = (user) => ({
   id: user._id,
   username: user.username,
+  displayName: user.displayName || user.username,
   email: user.email,
   bio: user.bio,
   avatarColor: user.avatarColor,
   profilePhoto: user.profilePhoto,
   interests: user.interests || [],
+  emailVerified: Boolean(user.emailVerified),
 });
 
 export const register = async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const username = typeof req.body.username === "string" ? req.body.username.trim().toLowerCase() : "";
+    const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const { password } = req.body;
 
-    if (!username || !email || !password) {
+    if (!username || !email || typeof password !== "string" || !password) {
       return res.status(400).json({ message: "Username, email, and password are all required." });
+    }
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+      return res.status(400).json({
+        message: "Username must be 3–20 characters and use only letters, numbers, or underscores.",
+      });
     }
     if (password.length < 6) {
       return res.status(400).json({ message: "Password must be at least 6 characters." });
     }
 
-    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
+    const existingUser = await User.findOne({
+      $or: [
+        { email },
+        { username: { $regex: `^${username}$`, $options: "i" } },
+      ],
+    });
     if (existingUser) {
       return res.status(409).json({ message: "That username or email is already taken." });
     }
@@ -68,6 +82,7 @@ export const register = async (req, res) => {
 
     const user = await User.create({
       username,
+      displayName: username,
       email,
       password: hashedPassword,
       avatarColor,
@@ -76,6 +91,9 @@ export const register = async (req, res) => {
     const token = createToken(user._id);
     res.status(201).json({ token, user: toPublicUser(user) });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: "That username or email is already taken." });
+    }
     res.status(500).json({ message: "Something went wrong while creating your account." });
   }
 };
