@@ -1,10 +1,17 @@
 import express from "express";
-import { getUserProfile, updateProfile } from "../controllers/userController.js";
-import { requireAuth } from "../middleware/auth.js";
+import {
+  getUserProfile,
+  updateProfile,
+  followUser,
+  unfollowUser,
+} from "../controllers/userController.js";
+import { optionalAuth, requireAuth } from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.get("/:username", getUserProfile);
+router.get("/:username", optionalAuth, getUserProfile);
+router.post("/:username/follow", requireAuth, followUser);
+router.delete("/:username/follow", requireAuth, unfollowUser);
 router.patch("/me", requireAuth, updateProfile);
 
 export default router;

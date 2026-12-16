@@ -35,6 +35,26 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    following: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: [],
+    },
+    passwordResetOtpHash: {
+      type: String,
+      default: null,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    passwordResetRequestedAt: {
+      type: Date,
+      default: null,
+    },
+    passwordResetAttempts: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );

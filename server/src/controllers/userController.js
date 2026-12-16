@@ -5,7 +5,7 @@ import Post from "../models/Post.js";
 export const getUserProfile = async (req, res) => {
   try {
     const user = await User.findOne({ username: req.params.username }).select(
-      "username bio avatarColor profilePhoto createdAt"
+      "username bio avatarColor profilePhoto createdAt following"
     );
 
     if (!user) {
@@ -17,9 +17,79 @@ export const getUserProfile = async (req, res) => {
       .populate("author", "username avatarColor profilePhoto")
       .populate("comments.user", "username avatarColor profilePhoto");
 
-    res.json({ user, posts });
+    const [followerCount, viewer] = await Promise.all([
+      User.countDocuments({ following: user._id }),
+      req.userId ? User.findById(req.userId).select("following") : null,
+    ]);
+
+    res.json({
+      user: {
+        _id: user._id,
+        username: user.username,
+        bio: user.bio,
+        avatarColor: user.avatarColor,
+        profilePhoto: user.profilePhoto,
+        createdAt: user.createdAt,
+        followerCount,
+        followingCount: user.following.length,
+        isFollowing: Boolean(viewer?.following.some((id) => id.toString() === user._id.toString())),
+      },
+      posts,
+    });
   } catch (error) {
     res.status(500).json({ message: "Could not load this profile." });
+  }
+};
+
+export const followUser = async (req, res) => {
+  try {
+    const target = await User.findOne({ username: req.params.username }).select("_id following");
+    if (!target) return res.status(404).json({ message: "User not found." });
+    if (target._id.toString() === req.userId) {
+      return res.status(400).json({ message: "You cannot follow yourself." });
+    }
+
+    const currentUser = await User.findByIdAndUpdate(
+      req.userId,
+      { $addToSet: { following: target._id } },
+      { new: true }
+    ).select("following");
+    if (!currentUser) return res.status(404).json({ message: "User not found." });
+
+    const followerCount = await User.countDocuments({ following: target._id });
+    res.json({
+      isFollowing: true,
+      followerCount,
+      followingCount: currentUser.following.length,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Could not follow this user." });
+  }
+};
+
+export const unfollowUser = async (req, res) => {
+  try {
+    const target = await User.findOne({ username: req.params.username }).select("_id");
+    if (!target) return res.status(404).json({ message: "User not found." });
+    if (target._id.toString() === req.userId) {
+      return res.status(400).json({ message: "You cannot unfollow yourself." });
+    }
+
+    const currentUser = await User.findByIdAndUpdate(
+      req.userId,
+      { $pull: { following: target._id } },
+      { new: true }
+    ).select("following");
+    if (!currentUser) return res.status(404).json({ message: "User not found." });
+
+    const followerCount = await User.countDocuments({ following: target._id });
+    res.json({
+      isFollowing: false,
+      followerCount,
+      followingCount: currentUser.following.length,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Could not unfollow this user." });
   }
 };
 

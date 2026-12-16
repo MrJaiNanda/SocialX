@@ -19,6 +19,8 @@ export default function Profile() {
   const [savingBio, setSavingBio] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  const [savingFollow, setSavingFollow] = useState(false);
+  const [followError, setFollowError] = useState("");
 
   const isOwnProfile = user && user.username === username;
 
@@ -106,15 +108,32 @@ export default function Profile() {
     }
   };
 
+  const handleFollow = async () => {
+    setSavingFollow(true);
+    setFollowError("");
+    try {
+      const response = profile.isFollowing
+        ? await api.delete(`/users/${encodeURIComponent(username)}/follow`)
+        : await api.post(`/users/${encodeURIComponent(username)}/follow`);
+      setProfile((current) => ({ ...current, ...response.data }));
+    } catch (followRequestError) {
+      setFollowError(
+        followRequestError.response?.data?.message || "Could not update your follow."
+      );
+    } finally {
+      setSavingFollow(false);
+    }
+  };
+
   if (loading) return <p className="text-center text-subtext py-10">Loading profile...</p>;
   if (error) return <p className="text-center text-accent py-10">{error}</p>;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
       <div className="bg-surface border border-border rounded-2xl p-5 mb-6">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <Avatar username={profile.username} color={profile.avatarColor} profilePhoto={profile.profilePhoto} size="lg" />
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="text-xl font-extrabold text-ink">{profile.username}</h1>
             <p className="text-sm text-subtext">
               Joined {new Date(profile.createdAt).toLocaleDateString(undefined, {
@@ -122,6 +141,10 @@ export default function Profile() {
                 year: "numeric",
               })}
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <span><strong className="text-ink">{profile.followerCount ?? 0}</strong> <span className="text-subtext">followers</span></span>
+              <span><strong className="text-ink">{profile.followingCount ?? 0}</strong> <span className="text-subtext">following</span></span>
+            </div>
             {isOwnProfile && (
               <div className="flex items-center gap-3 mt-2">
                 <label className="text-sm font-medium text-brand hover:underline cursor-pointer">
@@ -146,9 +169,24 @@ export default function Profile() {
                 )}
               </div>
             )}
+            {user && !isOwnProfile && (
+              <button
+                type="button"
+                onClick={handleFollow}
+                disabled={savingFollow}
+                className={`mt-3 min-h-10 rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-50 ${
+                  profile.isFollowing
+                    ? "border border-border bg-surface text-ink hover:border-accent hover:text-accent"
+                    : "bg-brand text-white hover:bg-brand-dark"
+                }`}
+              >
+                {savingFollow ? "Saving..." : profile.isFollowing ? "Following" : "Follow"}
+              </button>
+            )}
           </div>
         </div>
         {photoError && <p role="alert" className="text-sm text-accent mt-3">{photoError}</p>}
+        {followError && <p role="alert" className="text-sm text-accent mt-3">{followError}</p>}
 
         {editingBio ? (
           <div className="mt-4">

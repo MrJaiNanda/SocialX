@@ -77,6 +77,12 @@ export default function Login() {
         </button>
       </form>
 
+      <p className="text-sm text-center mt-4">
+        <Link to="/forgot-password" className="text-brand font-medium hover:underline">
+          Forgot password?
+        </Link>
+      </p>
+
       <p className="text-sm text-subtext mt-5 text-center">
         Don't have an account?{" "}
         <Link to="/register" className="text-brand font-medium hover:underline">

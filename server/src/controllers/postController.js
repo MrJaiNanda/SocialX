@@ -1,4 +1,5 @@
 import Post from "../models/Post.js";
+import User from "../models/User.js";
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
@@ -48,7 +49,19 @@ const cleanMedia = (media) =>
 // GET /api/posts - the main feed, newest posts first
 export const getFeed = async (req, res) => {
   try {
-    const posts = await Post.find()
+    const feedType = req.query.feed || "all";
+    if (!["all", "following"].includes(feedType)) {
+      return res.status(400).json({ message: "Choose the all or following feed." });
+    }
+
+    let query = {};
+    if (feedType === "following") {
+      const user = await User.findById(req.userId).select("following");
+      if (!user) return res.status(404).json({ message: "User not found." });
+      query = { author: { $in: user.following } };
+    }
+
+    const posts = await Post.find(query)
       .sort({ createdAt: -1 })
       .populate("author", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);

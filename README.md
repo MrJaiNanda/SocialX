@@ -45,6 +45,7 @@ npm run dev              # starts on http://localhost:5000
 - `PORT` — defaults to 5000
 - `CLIENT_URL` — the frontend's URL, for CORS (defaults to http://localhost:5173)
 - `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP provider settings used to email password-reset codes
 
 Reply photos and voice notes are stored as bounded data URLs in MongoDB, like
 profile photos. The application allows resized photos up to roughly 1.2 MB and
@@ -52,6 +53,9 @@ voice-note payloads up to 2 MB.
 
 Set `GIPHY_API_KEY` in `server/.env` for local development and in the backend
 service's environment variables when deployed. The key stays on the server.
+Configure the SMTP variables locally and on the deployed backend to enable
+password resets. Reset codes expire after 10 minutes, can only be used once,
+allow five attempts, and can be requested once per minute per account.
 
 ## 3. Run the frontend
 
@@ -85,7 +89,10 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 ## Features included
 
 - Sign up / log in with a hashed password and a JWT session
+- Reset a forgotten password using a time-limited email verification code
 - Post short text updates to a public feed
+- Switch between the latest public feed and a feed containing posts from accounts you follow
+- Follow and unfollow accounts, with follower and following counts on profiles
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts
