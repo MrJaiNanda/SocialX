@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import Notification from "../models/Notification.js";
 import { getPushPublicKey } from "../services/pushNotifications.js";
 
 const PUSH_ENDPOINT_HOSTS = new Set([
@@ -8,6 +9,30 @@ const PUSH_ENDPOINT_HOSTS = new Set([
   "web.push.apple.com",
 ]);
 const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
+
+export const getRecentInAppNotifications = async (req, res) => {
+  const after = req.query.after
+    ? new Date(req.query.after)
+    : new Date(Date.now() - 15_000);
+  if (Number.isNaN(after.getTime())) {
+    return res.status(400).json({ message: "Invalid notification cursor." });
+  }
+
+  try {
+    res.set("Cache-Control", "no-store");
+    const notifications = await Notification.find({
+      recipient: req.userId,
+      createdAt: { $gt: after },
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(20)
+      .select("title body url tag type createdAt");
+
+    res.json({ notifications, serverTime: new Date().toISOString() });
+  } catch (error) {
+    res.status(500).json({ message: "Could not load recent notifications." });
+  }
+};
 
 const validateSubscription = (subscription) => {
   if (!subscription || typeof subscription !== "object" || Array.isArray(subscription)) {

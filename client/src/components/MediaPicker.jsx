@@ -96,7 +96,7 @@ export function MediaAttachment({ media }) {
   return null;
 }
 
-export default function MediaPicker({ media, onChange }) {
+export default function MediaPicker({ media, onChange, showPhotoVideo = true }) {
   const inputId = useId();
   const photoInput = useRef(null);
   const videoInput = useRef(null);
@@ -172,44 +172,48 @@ export default function MediaPicker({ media, onChange }) {
         >
           <GifIcon />
         </button>
-        <button
-          type="button"
-          onClick={() => photoInput.current?.click()}
-          disabled={preparingMedia}
-          aria-label="Add photo"
-          title="Add photo"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
-        >
-          <PhotoIcon />
-        </button>
-        <input
-          ref={photoInput}
-          type="file"
-          accept="image/*"
-          onChange={(event) => void handleMediaFile(event, preparePhoto)}
-          className="sr-only"
-          aria-label="Choose a photo"
-        />
-        <button
-          type="button"
-          onClick={() => videoInput.current?.click()}
-          disabled={preparingMedia}
-          aria-label="Add video"
-          title="Add video"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
-        >
-          <VideoIcon />
-        </button>
-        <input
-          ref={videoInput}
-          type="file"
-          accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-          onChange={(event) => void handleMediaFile(event, prepareVideo)}
-          className="sr-only"
-          aria-label="Choose a video"
-        />
-        {preparingMedia && <span role="status" className="text-xs text-subtext">Preparing attachment...</span>}
-        {media && (
+        {showPhotoVideo && (
+          <>
+            <button
+              type="button"
+              onClick={() => photoInput.current?.click()}
+              disabled={preparingMedia}
+              aria-label="Add photo"
+              title="Add photo"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+            >
+              <PhotoIcon />
+            </button>
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              onChange={(event) => void handleMediaFile(event, preparePhoto)}
+              className="sr-only"
+              aria-label="Choose a photo"
+            />
+            <button
+              type="button"
+              onClick={() => videoInput.current?.click()}
+              disabled={preparingMedia}
+              aria-label="Add video"
+              title="Add video"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+            >
+              <VideoIcon />
+            </button>
+            <input
+              ref={videoInput}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+              onChange={(event) => void handleMediaFile(event, prepareVideo)}
+              className="sr-only"
+              aria-label="Choose a video"
+            />
+            {preparingMedia && <span role="status" className="text-xs text-subtext">Preparing attachment...</span>}
+          </>
+        )}
+        {media && (showPhotoVideo || isGifOrSticker) && (
           <button
             type="button"
             onClick={() => {

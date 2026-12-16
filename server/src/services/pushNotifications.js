@@ -1,5 +1,6 @@
 import { sendNotification, setVapidDetails } from "web-push";
 import User from "../models/User.js";
+import Notification from "../models/Notification.js";
 
 const isConfigured = () =>
   Boolean(
@@ -67,7 +68,18 @@ export const notifyFollowersOfPost = async ({ authorId, authorName, postId }) =>
   );
 };
 
-export const notifyUser = async ({ userId, title, body, url, tag }) => {
-  if (!userId || !configureWebPush()) return;
+export const notifyUser = async ({ userId, title, body, url, tag, inAppType }) => {
+  if (!userId) return;
+  if (inAppType) {
+    await Notification.create({
+      recipient: userId,
+      title,
+      body,
+      url,
+      tag,
+      type: inAppType,
+    });
+  }
+  if (!configureWebPush()) return;
   await sendPushToUsers([userId], { title, body, url, tag });
 };

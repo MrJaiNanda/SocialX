@@ -270,6 +270,7 @@ export default function PostCard({ post, onPostDeleted }) {
                         <MediaPicker
                           media={commentDraftMedia}
                           onChange={setCommentDraftMedia}
+                          showPhotoVideo={false}
                         />
                         <ReplyAttachmentPicker
                           media={commentDraftMedia}
@@ -363,7 +364,11 @@ export default function PostCard({ post, onPostDeleted }) {
                       Send
                     </button>
                   </div>
-                  <MediaPicker media={commentMedia} onChange={setCommentMedia} />
+                  <MediaPicker
+                    media={commentMedia}
+                    onChange={setCommentMedia}
+                    showPhotoVideo={false}
+                  />
                   <ReplyAttachmentPicker media={commentMedia} onChange={setCommentMedia} />
                   <MediaAttachment media={commentMedia} />
                   {newCommentError && (

@@ -107,6 +107,7 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Switch between a topic-ranked For You feed and a newest-first feed containing posts from accounts you follow
 - Follow and unfollow accounts, with follower and following counts on profiles
 - Install SocialX as a PWA and opt in to push notifications for followed users' posts, replies and likes on your posts, and new followers
+- See new replies and follower alerts as top-right in-app notifications while SocialX is open; browser push alerts are used when the app is not visible
 - Switch between light and dark themes; your choice is saved on this device
 - Set up to 10 feed topics; the For You feed also learns topic signals from your posts and followed accounts
 - Use the responsive Settings page to manage appearance, feed topics, app installation, and push notifications

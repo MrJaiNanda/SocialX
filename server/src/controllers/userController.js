@@ -173,6 +173,7 @@ export const followUser = async (req, res) => {
         body: `${currentUser.username} started following you.`,
         url: `#/profile/${encodeURIComponent(currentUser.username)}`,
         tag: `follow-${req.userId}`,
+        inAppType: "follow",
       }).catch((error) => console.error("Could not notify followed user:", error.message));
     }
     res.json({

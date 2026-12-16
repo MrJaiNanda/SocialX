@@ -9,6 +9,7 @@ import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Settings from "./pages/Settings.jsx";
 import Search from "./pages/Search.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
+import InAppNotifications from "./components/InAppNotifications.jsx";
 
 export default function App() {
   const { user } = useAuth();
@@ -16,6 +17,7 @@ export default function App() {
   return (
     <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
       <Navbar />
+      {user && <InAppNotifications />}
       <Routes>
         <Route
           path="/"

@@ -268,6 +268,7 @@ export const addComment = async (req, res) => {
         body: `${actor?.username || "Someone"} replied to your post.`,
         url: "#/",
         tag: `reply-${post._id}-${post.comments[post.comments.length - 1]?._id}`,
+        inAppType: "reply",
       }).catch((error) => console.error("Could not notify post author:", error.message));
     }
 

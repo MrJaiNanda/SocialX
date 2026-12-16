@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  getRecentInAppNotifications,
   getPushConfiguration,
   savePushSubscription,
   removePushSubscription,
@@ -9,6 +10,7 @@ import { requireAuth } from "../middleware/auth.js";
 const router = express.Router();
 
 router.use(requireAuth);
+router.get("/in-app", getRecentInAppNotifications);
 router.get("/push/config", getPushConfiguration);
 router.post("/push/subscription", savePushSubscription);
 router.delete("/push/subscription", removePushSubscription);
