@@ -45,12 +45,15 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title || "SocialX", {
-      body: payload.body || "There's something new in your community.",
-      icon: "/SocialX/icons/socialx-192.png",
-      badge: "/SocialX/icons/socialx-192.png",
-      tag: payload.tag || "socialx-update",
-      data: { url: payload.url || "#/" },
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      if (clients.some((client) => client.visibilityState === "visible")) return;
+      return self.registration.showNotification(payload.title || "SocialX", {
+        body: payload.body || "There's something new in your community.",
+        icon: "/SocialX/icons/socialx-192.png",
+        badge: "/SocialX/icons/socialx-192.png",
+        tag: payload.tag || "socialx-update",
+        data: { url: payload.url || "#/" },
+      });
     })
   );
 });
