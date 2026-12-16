@@ -152,6 +152,28 @@ export const getFeed = async (req, res) => {
   }
 };
 
+// GET /api/posts/search?q=... - find posts by their text
+export const searchPosts = async (req, res) => {
+  try {
+    const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    if (!query) return res.json({ posts: [] });
+    if (query.length < 2) {
+      return res.status(400).json({ message: "Enter at least 2 characters to search." });
+    }
+
+    const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const posts = await Post.find({ text: { $regex: escapedQuery, $options: "i" } })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(50)
+      .populate("author", AUTHOR_FIELDS)
+      .populate("comments.user", AUTHOR_FIELDS);
+
+    res.json({ posts });
+  } catch (error) {
+    res.status(500).json({ message: "Could not search posts." });
+  }
+};
+
 // POST /api/posts - create a new post
 export const createPost = async (req, res) => {
   try {

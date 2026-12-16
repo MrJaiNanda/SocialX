@@ -1,6 +1,7 @@
 import express from "express";
 import {
   getFeed,
+  searchPosts,
   createPost,
   updatePost,
   deletePost,
@@ -17,6 +18,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 router.get("/", getFeed);
+router.get("/search", searchPosts);
 router.post("/", createPost);
 router.patch("/:id", updatePost);
 router.delete("/:id", deletePost);

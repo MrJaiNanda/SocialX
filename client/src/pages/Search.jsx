@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import api from "../api/axios.js";
 import Avatar from "../components/Avatar.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
+import PostCard from "../components/PostCard.jsx";
 
 export default function Search() {
   const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState("people");
   const [users, setUsers] = useState([]);
+  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const trimmedQuery = query.trim();
@@ -14,6 +17,7 @@ export default function Search() {
   useEffect(() => {
     if (trimmedQuery.length < 2) {
       setUsers([]);
+      setPosts([]);
       setLoading(false);
       setError("");
       return undefined;
@@ -24,11 +28,15 @@ export default function Search() {
       setLoading(true);
       setError("");
       try {
-        const response = await api.get("/users/search", {
+        const response = await api.get(
+          activeTab === "people" ? "/users/search" : "/posts/search",
+          {
           params: { q: trimmedQuery },
           signal: controller.signal,
-        });
-        setUsers(response.data.users);
+          }
+        );
+        if (activeTab === "people") setUsers(response.data.users);
+        else setPosts(response.data.posts);
       } catch (requestError) {
         if (requestError.code !== "ERR_CANCELED") {
           setError(requestError.response?.data?.message || "Could not search for users.");
@@ -42,73 +50,118 @@ export default function Search() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [trimmedQuery]);
+  }, [activeTab, trimmedQuery]);
+
+  const resultsCount = activeTab === "people" ? users.length : posts.length;
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
       <header className="mb-5">
-        <h1 className="text-2xl font-extrabold text-ink">Find people</h1>
+        <h1 className="text-2xl font-extrabold text-ink">Search SocialX</h1>
         <p className="mt-1 text-sm text-subtext">
-          Search by username or name. Relevant matches appear first, with people you follow prioritized.
+          Find people by name or username, or search posts by their text.
         </p>
       </header>
 
-      <label htmlFor="people-search" className="sr-only">Search by name or username</label>
+      <div role="tablist" aria-label="Search type" className="mb-4 grid grid-cols-2 rounded-xl border border-border bg-surface p-1">
+        {[
+          { id: "people", label: "People" },
+          { id: "posts", label: "Posts" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            id={`search-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`search-panel-${tab.id}`}
+            onClick={() => setActiveTab(tab.id)}
+            className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${
+              activeTab === tab.id
+                ? "bg-brand text-white"
+                : "text-subtext hover:bg-muted hover:text-ink"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <label htmlFor="social-search" className="sr-only">
+        {activeTab === "people" ? "Search by name or username" : "Search post text"}
+      </label>
       <div className="relative">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-subtext">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-4-4" />
         </svg>
         <input
-          id="people-search"
+          id="social-search"
           type="search"
           autoComplete="off"
           value={query}
           onChange={(event) => setQuery(event.target.value.slice(0, 60))}
-          placeholder="Search name or username"
+          placeholder={activeTab === "people" ? "Search name or username" : "Search posts by text"}
           className="min-h-12 w-full rounded-xl border border-border bg-surface pl-12 pr-4 text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand"
         />
       </div>
 
       {trimmedQuery.length < 2 && (
-        <p className="py-10 text-center text-sm text-subtext">Type at least 2 characters to search.</p>
+        <p className="py-10 text-center text-sm text-subtext">
+          Type at least 2 characters to search {activeTab === "people" ? "people" : "posts"}.
+        </p>
       )}
       {loading && <p role="status" className="py-8 text-center text-sm text-subtext">Searching...</p>}
       {error && <p role="alert" className="py-8 text-center text-sm text-accent">{error}</p>}
-      {!loading && !error && trimmedQuery.length >= 2 && users.length === 0 && (
-        <p className="py-10 text-center text-sm text-subtext">No people found for “{trimmedQuery}”.</p>
+      {!loading && !error && trimmedQuery.length >= 2 && resultsCount === 0 && (
+        <p className="py-10 text-center text-sm text-subtext">
+          No {activeTab === "people" ? "people" : "posts"} found for “{trimmedQuery}”.
+        </p>
       )}
 
-      <ul className="mt-4 space-y-3">
-        {users.map((profile) => (
-          <li key={profile._id}>
-            <Link
-              to={`/profile/${encodeURIComponent(profile.username)}`}
-              className="flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50 hover:bg-muted"
-            >
-              <Avatar
-                username={profile.displayName || profile.username}
-                color={profile.avatarColor}
-                profilePhoto={profile.profilePhoto}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-                  <span className="truncate">{profile.displayName || profile.username}</span>
-                  <VerificationBadges
-                    emailVerified={profile.emailVerified}
+      <section
+        id={`search-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`search-tab-${activeTab}`}
+        className="mt-4"
+      >
+        {activeTab === "people" ? (
+          <ul className="space-y-3">
+            {users.map((profile) => (
+              <li key={profile._id}>
+                <Link
+                  to={`/profile/${encodeURIComponent(profile.username)}`}
+                  className="flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50 hover:bg-muted"
+                >
+                  <Avatar
+                    username={profile.displayName || profile.username}
+                    color={profile.avatarColor}
+                    profilePhoto={profile.profilePhoto}
                   />
-                </span>
-                <span className="mt-0.5 block truncate text-sm text-subtext">@{profile.username}</span>
-              </span>
-              {profile.isFollowing && (
-                <span className="shrink-0 rounded-full bg-brand-light px-3 py-1 text-xs font-semibold text-brand">
-                  Following
-                </span>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                      <span className="truncate">{profile.displayName || profile.username}</span>
+                      <VerificationBadges emailVerified={profile.emailVerified} />
+                    </span>
+                    <span className="mt-0.5 block truncate text-sm text-subtext">@{profile.username}</span>
+                  </span>
+                  {profile.isFollowing && (
+                    <span className="shrink-0 rounded-full bg-brand-light px-3 py-1 text-xs font-semibold text-brand">
+                      Following
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div>
+            {posts.map((post) => (
+              <PostCard key={post._id} post={post} />
+            ))}
+          </div>
+        )}
+      </section>
     </main>
   );
 }

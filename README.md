@@ -111,7 +111,7 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Switch between light and dark themes; your choice is saved on this device
 - Set up to 10 feed topics; the For You feed also learns topic signals from your posts and followed accounts
 - Use the responsive Settings page to manage appearance, feed topics, app installation, and push notifications
-- Search people by username or display name, with relevant matches and followed accounts prioritized
+- Search people by username or display name, and search posts by their text
 - Verify account email with expiring OTPs; an email-verified badge appears on profiles
 - Like and unlike posts
 - Comment on posts
