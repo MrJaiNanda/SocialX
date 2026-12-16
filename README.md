@@ -45,13 +45,30 @@ npm run dev              # starts on http://localhost:5000
 - `PORT` — defaults to 5000
 - `CLIENT_URL` — the frontend's URL, for CORS (defaults to http://localhost:5173)
 - `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP provider settings used to email password-reset codes
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — Web Push application-server keys and contact subject for PWA notifications
 
-Reply photos and voice notes are stored as bounded data URLs in MongoDB, like
-profile photos. The application allows resized photos up to roughly 1.2 MB and
-voice-note payloads up to 2 MB.
+Photos, short videos, and voice notes are stored as bounded data URLs in MongoDB.
+Photos are resized to roughly 1.2 MB, videos are limited to 3 MB per file, and
+voice-note payloads are limited to 2 MB.
 
 Set `GIPHY_API_KEY` in `server/.env` for local development and in the backend
 service's environment variables when deployed. The key stays on the server.
+Configure the SMTP variables locally and on the deployed backend to enable
+password resets. Reset codes expire after 10 minutes, can only be used once,
+allow five attempts, and can be requested once per minute per account.
+Generate push keys with `npx web-push generate-vapid-keys`, keep the private
+key only in the backend environment, and configure all three VAPID variables
+locally and on the deployed backend to enable phone/desktop notifications.
+SocialX is an installable PWA (Chrome on Android/desktop, and supported home
+screen browsers on iOS). Push alerts require the user to install where the
+platform requires it and explicitly enable notifications. Login sessions use
+the app's existing seven-day JWT lifetime.
+Email verification is available to existing and new users when the SMTP
+variables are configured. Email codes expire after 10 minutes, allow five
+attempts, and can be requested once per minute per account. Phone verification
+is not enabled yet; it can be added later with an SMS provider that does not
+depend on a personal Android phone.
 
 ## 3. Run the frontend
 
@@ -85,14 +102,23 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 ## Features included
 
 - Sign up / log in with a hashed password and a JWT session
+- Reset a forgotten password using a time-limited email verification code
 - Post short text updates to a public feed
+- Switch between a topic-ranked For You feed and a newest-first feed containing posts from accounts you follow
+- Follow and unfollow accounts, with follower and following counts on profiles
+- Install SocialX as a PWA and opt in to push notifications for followed users' posts, replies and likes on your posts, and new followers
+- See new replies and follower alerts as top-right in-app notifications while SocialX is open; browser push alerts are used when the app is not visible
+- Switch between light and dark themes; your choice is saved on this device
+- Set up to 10 feed topics; the For You feed also learns topic signals from your posts and followed accounts
+- Use the responsive Settings page to manage appearance, feed topics, app installation, and push notifications
+- Search people by username or display name, with relevant matches and followed accounts prioritized
+- Verify account email with expiring OTPs; an email-verified badge appears on profiles
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts
 - Edit your own posts and replies, and delete your own replies
-- Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies; GIF attachments display a badge
-- Add one photo or recorded voice note when editing a post or writing a reply (photos are resized; voice notes are limited to 30 seconds and 2 MB)
-- Long-press a post on a touch device to bring it into focus
+- Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies
+- Add one photo or recorded voice note to a reply (photos are resized; voice notes are limited to 30 seconds and 2 MB)
 - Visit any user's profile page, edit your bio, and add, change, or remove your profile photo
 - Clean, high-contrast UI (dark ink text on white cards, a single blue accent
   for actions, a red accent reserved for likes/errors) with visible keyboard

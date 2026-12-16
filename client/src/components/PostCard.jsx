@@ -305,6 +305,7 @@ export default function PostCard({ post, onPostDeleted }) {
                         <MediaPicker
                           media={commentDraftMedia}
                           onChange={setCommentDraftMedia}
+                          showPhotoVideo={false}
                         />
                         <AttachmentPicker
                           media={commentDraftMedia}
@@ -399,7 +400,7 @@ export default function PostCard({ post, onPostDeleted }) {
                     </button>
                   </div>
                   <MediaPicker media={commentMedia} onChange={setCommentMedia} />
-                  <AttachmentPicker media={commentMedia} onChange={setCommentMedia} />
+                  <ReplyAttachmentPicker media={commentMedia} onChange={setCommentMedia} />
                   <MediaAttachment media={commentMedia} />
                   {newCommentError && (
                     <p role="alert" className="text-accent text-sm mt-2">{newCommentError}</p>

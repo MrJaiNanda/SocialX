@@ -8,20 +8,20 @@ export default {
         // "ink" is near-black for text (high contrast on white),
         // "brand" is the primary action color, "accent" is used sparingly
         // for likes/highlights, and "surface"/"muted" are backgrounds.
-        ink: "#14171F",
+        ink: "rgb(var(--color-ink) / <alpha-value>)",
         brand: {
-          DEFAULT: "#2D5BFF",
-          dark: "#1E3FCC",
-          light: "#E8EDFF",
+          DEFAULT: "rgb(var(--color-brand) / <alpha-value>)",
+          dark: "rgb(var(--color-brand-dark) / <alpha-value>)",
+          light: "rgb(var(--color-brand-light) / <alpha-value>)",
         },
         accent: {
-          DEFAULT: "#E1493C",
-          light: "#FDECEA",
+          DEFAULT: "rgb(var(--color-accent) / <alpha-value>)",
+          light: "rgb(var(--color-accent-light) / <alpha-value>)",
         },
-        surface: "#FFFFFF",
-        muted: "#F4F5F7",
-        border: "#E3E5EA",
-        subtext: "#5B6072",
+        surface: "rgb(var(--color-surface) / <alpha-value>)",
+        muted: "rgb(var(--color-muted) / <alpha-value>)",
+        border: "rgb(var(--color-border) / <alpha-value>)",
+        subtext: "rgb(var(--color-subtext) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],

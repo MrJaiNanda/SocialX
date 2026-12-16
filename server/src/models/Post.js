@@ -2,8 +2,8 @@ import mongoose from "mongoose";
 
 const mediaSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ["gif", "sticker", "photo", "audio"], required: true },
-    value: { type: String, required: true, maxlength: 3000000 },
+    type: { type: String, enum: ["gif", "sticker", "photo", "audio", "video"], required: true },
+    value: { type: String, required: true, maxlength: 4200000 },
   },
   { _id: false }
 );

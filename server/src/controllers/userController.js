@@ -1,11 +1,66 @@
+import { createHmac, randomInt, timingSafeEqual } from "crypto";
+import nodemailer from "nodemailer";
 import User from "../models/User.js";
 import Post from "../models/Post.js";
+import { notifyUser } from "../services/pushNotifications.js";
+
+const VERIFICATION_LIFETIME_MS = 10 * 60 * 1000;
+const VERIFICATION_COOLDOWN_MS = 60 * 1000;
+const VERIFICATION_MAX_ATTEMPTS = 5;
+
+const hashVerificationCode = (code) =>
+  createHmac("sha256", process.env.JWT_SECRET).update(code).digest("hex");
+
+const codesMatch = (code, savedHash) => {
+  const supplied = Buffer.from(hashVerificationCode(code), "hex");
+  const saved = Buffer.from(savedHash, "hex");
+  return supplied.length === saved.length && timingSafeEqual(supplied, saved);
+};
+
+const createVerificationMailer = () => {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
+  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS || !SMTP_FROM) return null;
+  return nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: Number(SMTP_PORT),
+    secure: process.env.SMTP_SECURE === "true",
+    auth: { user: SMTP_USER, pass: SMTP_PASS },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
+  });
+};
+
+const createVerificationCode = () =>
+  randomInt(0, 1_000_000).toString().padStart(6, "0");
+
+const verificationExpired = (expiresAt) => !expiresAt || expiresAt <= new Date();
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const scoreSearchResult = (user, query, followingIds) => {
+  const normalizedQuery = query.toLowerCase();
+  const username = user.username.toLowerCase();
+  const displayName = (user.displayName || "").toLowerCase();
+  let score = 0;
+  if (username === normalizedQuery) score = Math.max(score, 120);
+  if (displayName === normalizedQuery) score = Math.max(score, 115);
+  if (username.startsWith(normalizedQuery)) score = Math.max(score, 100);
+  if (displayName.startsWith(normalizedQuery)) score = Math.max(score, 95);
+  if (username.includes(normalizedQuery)) score = Math.max(score, 80);
+  if (displayName.includes(normalizedQuery)) score = Math.max(score, 75);
+  const tokens = `${username} ${displayName}`.split(/[\s_]+/);
+  if (tokens.some((token) => token.startsWith(normalizedQuery))) score = Math.max(score, 90);
+  const isFollowing = followingIds.has(user._id.toString());
+  return { score: score + (isFollowing ? 10 : 0), isFollowing };
+};
 
 // GET /api/users/:username - a public profile page with that user's posts
 export const getUserProfile = async (req, res) => {
   try {
-    const user = await User.findOne({ username: req.params.username }).select(
-      "username bio avatarColor profilePhoto createdAt"
+    const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
+    const user = await User.findOne({ username: usernamePattern }).select(
+      "username displayName emailVerified bio avatarColor profilePhoto createdAt following interests"
     );
 
     if (!user) {
@@ -17,9 +72,144 @@ export const getUserProfile = async (req, res) => {
       .populate("author", "username avatarColor profilePhoto")
       .populate("comments.user", "username avatarColor profilePhoto");
 
-    res.json({ user, posts });
+    const [followerCount, viewer] = await Promise.all([
+      User.countDocuments({ following: user._id }),
+      req.userId ? User.findById(req.userId).select("following") : null,
+    ]);
+
+    res.json({
+      user: {
+        _id: user._id,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        emailVerified: Boolean(user.emailVerified),
+        bio: user.bio,
+        avatarColor: user.avatarColor,
+        profilePhoto: user.profilePhoto,
+        ...(req.userId === user._id.toString() ? { interests: user.interests || [] } : {}),
+        createdAt: user.createdAt,
+        followerCount,
+        followingCount: user.following.length,
+        isFollowing: Boolean(viewer?.following.some((id) => id.toString() === user._id.toString())),
+      },
+      posts,
+    });
   } catch (error) {
     res.status(500).json({ message: "Could not load this profile." });
+  }
+};
+
+export const searchUsers = async (req, res) => {
+  try {
+    const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 60) : "";
+    if (!query) return res.json({ users: [] });
+    if (query.length < 2) {
+      return res.status(400).json({ message: "Enter at least 2 characters to search." });
+    }
+
+    const [viewer, matches] = await Promise.all([
+      User.findById(req.userId).select("following"),
+      User.find({
+        _id: { $ne: req.userId },
+        $or: [
+          { username: { $regex: escapeRegex(query), $options: "i" } },
+          { displayName: { $regex: escapeRegex(query), $options: "i" } },
+        ],
+      })
+        .select("username displayName avatarColor profilePhoto emailVerified")
+        .limit(50),
+    ]);
+
+    if (!viewer) return res.status(404).json({ message: "User not found." });
+    const followingIds = new Set(viewer.following.map((id) => id.toString()));
+    const users = matches
+      .map((user) => {
+        const { score, isFollowing } = scoreSearchResult(user, query, followingIds);
+        return {
+          _id: user._id,
+          username: user.username,
+          displayName: user.displayName || user.username,
+          avatarColor: user.avatarColor,
+          profilePhoto: user.profilePhoto,
+          emailVerified: Boolean(user.emailVerified),
+          isFollowing,
+          score,
+        };
+      })
+      .sort((a, b) => b.score - a.score || a.username.localeCompare(b.username))
+      .map(({ score, ...user }) => user);
+
+    res.json({ users });
+  } catch (error) {
+    res.status(500).json({ message: "Could not search for users." });
+  }
+};
+
+export const followUser = async (req, res) => {
+  try {
+    const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
+    const target = await User.findOne({ username: usernamePattern }).select("_id following");
+    if (!target) return res.status(404).json({ message: "User not found." });
+    if (target._id.toString() === req.userId) {
+      return res.status(400).json({ message: "You cannot follow yourself." });
+    }
+    const alreadyFollowing = await User.exists({
+      _id: req.userId,
+      following: target._id,
+    });
+
+    const currentUser = await User.findByIdAndUpdate(
+      req.userId,
+      { $addToSet: { following: target._id } },
+      { new: true }
+    ).select("username following");
+    if (!currentUser) return res.status(404).json({ message: "User not found." });
+
+    const followerCount = await User.countDocuments({ following: target._id });
+    if (!alreadyFollowing) {
+      void notifyUser({
+        userId: target._id,
+        title: "New follower",
+        body: `${currentUser.username} started following you.`,
+        url: `#/profile/${encodeURIComponent(currentUser.username)}`,
+        tag: `follow-${req.userId}`,
+        inAppType: "follow",
+      }).catch((error) => console.error("Could not notify followed user:", error.message));
+    }
+    res.json({
+      isFollowing: true,
+      followerCount,
+      followingCount: currentUser.following.length,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Could not follow this user." });
+  }
+};
+
+export const unfollowUser = async (req, res) => {
+  try {
+    const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
+    const target = await User.findOne({ username: usernamePattern }).select("_id");
+    if (!target) return res.status(404).json({ message: "User not found." });
+    if (target._id.toString() === req.userId) {
+      return res.status(400).json({ message: "You cannot unfollow yourself." });
+    }
+
+    const currentUser = await User.findByIdAndUpdate(
+      req.userId,
+      { $pull: { following: target._id } },
+      { new: true }
+    ).select("following");
+    if (!currentUser) return res.status(404).json({ message: "User not found." });
+
+    const followerCount = await User.countDocuments({ following: target._id });
+    res.json({
+      isFollowing: false,
+      followerCount,
+      followingCount: currentUser.following.length,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Could not unfollow this user." });
   }
 };
 
@@ -35,6 +225,13 @@ export const updateProfile = async (req, res) => {
       updates.bio = req.body.bio.slice(0, 160);
     }
 
+    if (Object.hasOwn(req.body, "displayName")) {
+      if (typeof req.body.displayName !== "string") {
+        return res.status(400).json({ message: "Name must be text." });
+      }
+      updates.displayName = req.body.displayName.trim().slice(0, 50);
+    }
+
     if (Object.hasOwn(req.body, "profilePhoto")) {
       const { profilePhoto } = req.body;
       if (
@@ -48,6 +245,30 @@ export const updateProfile = async (req, res) => {
       updates.profilePhoto = profilePhoto;
     }
 
+    if (Object.hasOwn(req.body, "interests")) {
+      const { interests } = req.body;
+      if (
+        !Array.isArray(interests) ||
+        interests.length > 10 ||
+        interests.some((interest) =>
+          typeof interest !== "string" ||
+          !interest.trim() ||
+          interest.trim().length > 40
+        )
+      ) {
+        return res.status(400).json({
+          message: "Choose up to 10 topics, each 40 characters or fewer.",
+        });
+      }
+      const uniqueInterests = new Map();
+      interests.forEach((interest) => {
+        const topic = interest.trim();
+        const key = topic.toLowerCase();
+        if (!uniqueInterests.has(key)) uniqueInterests.set(key, topic);
+      });
+      updates.interests = [...uniqueInterests.values()];
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ message: "No profile details were provided." });
     }
@@ -58,13 +279,106 @@ export const updateProfile = async (req, res) => {
       user: {
         id: user._id,
         username: user.username,
+        displayName: user.displayName || user.username,
         email: user.email,
         bio: user.bio,
         avatarColor: user.avatarColor,
         profilePhoto: user.profilePhoto,
+        interests: user.interests || [],
+        emailVerified: Boolean(user.emailVerified),
       },
     });
   } catch (error) {
     res.status(500).json({ message: "Could not update your profile." });
+  }
+};
+
+export const requestEmailVerification = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+    if (user.emailVerified) return res.json({ message: "Your email is already verified." });
+    if (
+      user.emailVerificationRequestedAt &&
+      Date.now() - user.emailVerificationRequestedAt.getTime() < VERIFICATION_COOLDOWN_MS
+    ) {
+      return res.status(429).json({ message: "Wait one minute before requesting another email code." });
+    }
+
+    const mailer = createVerificationMailer();
+    if (!mailer) {
+      return res.status(503).json({ message: "Email verification is not configured. Contact support." });
+    }
+
+    const code = createVerificationCode();
+    user.emailVerificationCodeHash = hashVerificationCode(code);
+    user.emailVerificationExpiresAt = new Date(Date.now() + VERIFICATION_LIFETIME_MS);
+    user.emailVerificationRequestedAt = new Date();
+    user.emailVerificationAttempts = 0;
+    await user.save();
+
+    try {
+      await mailer.sendMail({
+        from: process.env.SMTP_FROM,
+        to: user.email,
+        subject: "Verify your SocialX email",
+        text: `Your SocialX email verification code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+      });
+    } catch (error) {
+      user.emailVerificationCodeHash = null;
+      user.emailVerificationExpiresAt = null;
+      user.emailVerificationRequestedAt = null;
+      await user.save();
+      console.error("Could not send SocialX email verification:", error.message);
+      return res.status(502).json({ message: "Could not send the verification email. Try again later." });
+    }
+
+    res.json({ message: "A verification code has been sent to your email." });
+  } catch (error) {
+    res.status(500).json({ message: "Could not request email verification." });
+  }
+};
+
+export const confirmEmailVerification = async (req, res) => {
+  try {
+    const code = typeof req.body.code === "string" ? req.body.code.trim() : "";
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(400).json({ message: "Enter the six-digit code sent to your email." });
+    }
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+    if (user.emailVerified) return res.json({ user: { emailVerified: true } });
+    if (user.emailVerificationAttempts >= VERIFICATION_MAX_ATTEMPTS) {
+      return res.status(429).json({ message: "Too many incorrect codes. Request a new code." });
+    }
+    if (
+      !user.emailVerificationCodeHash ||
+      verificationExpired(user.emailVerificationExpiresAt)
+    ) {
+      return res.status(400).json({ message: "The code is invalid or expired. Request a new code." });
+    }
+    if (!codesMatch(code, user.emailVerificationCodeHash)) {
+      user.emailVerificationAttempts += 1;
+      if (user.emailVerificationAttempts >= VERIFICATION_MAX_ATTEMPTS) {
+        user.emailVerificationCodeHash = null;
+        user.emailVerificationExpiresAt = null;
+      }
+      await user.save();
+      return res.status(400).json({ message: "The code is invalid or expired." });
+    }
+
+    user.emailVerified = true;
+    user.emailVerificationCodeHash = null;
+    user.emailVerificationExpiresAt = null;
+    user.emailVerificationRequestedAt = null;
+    user.emailVerificationAttempts = 0;
+    await user.save();
+    res.json({
+      user: {
+        emailVerified: true,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Could not verify your email." });
   }
 };
