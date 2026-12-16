@@ -2,12 +2,16 @@ import axios from "axios";
 
 // One shared axios instance for the whole app.
 // The base URL points at our Express API (see .env -> VITE_API_URL).
+const configuredApiUrl = import.meta.env.VITE_API_URL;
+const productionApiUrl =
+  configuredApiUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configuredApiUrl)
+    ? configuredApiUrl
+    : "https://socialx-3fcx.onrender.com/api";
+
 const api = axios.create({
-  baseURL:
-    import.meta.env.VITE_API_URL ||
-    (import.meta.env.PROD
-      ? "https://socialx-3fcx.onrender.com/api"
-      : "http://localhost:5000/api"),
+  baseURL: import.meta.env.PROD
+    ? productionApiUrl
+    : configuredApiUrl || "http://localhost:5000/api",
 });
 
 // Attach the saved login token (if any) to every outgoing request.

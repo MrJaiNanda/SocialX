@@ -82,8 +82,9 @@ npm run dev              # starts on http://localhost:5173
 ```
 
 Open http://localhost:5173 in your browser, sign up for an account, and start posting.
-Production builds use the deployed SocialX API by default. Set `VITE_API_URL` at
-build time to use a different API; local development defaults to localhost.
+Production builds use the deployed SocialX API by default and ignore localhost
+`VITE_API_URL` overrides. Set `VITE_API_URL` at build time to use a different
+production API; local development defaults to localhost.
 
 ## How the code is organized
 
