@@ -121,6 +121,8 @@ export default function Profile() {
         ? await api.delete(`/users/${encodeURIComponent(username)}/follow`)
         : await api.post(`/users/${encodeURIComponent(username)}/follow`);
       setProfile((current) => ({ ...current, ...response.data }));
+      const refreshed = await api.get(`/users/${encodeURIComponent(username)}`);
+      setProfile(refreshed.data.user);
     } catch (followRequestError) {
       setFollowError(
         followRequestError.response?.data?.message || "Could not update your follow."
@@ -181,18 +183,31 @@ export default function Profile() {
               </div>
             )}
             {user && !isOwnProfile && (
-              <button
-                type="button"
-                onClick={handleFollow}
-                disabled={savingFollow}
-                className={`mt-3 min-h-10 rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-50 ${
-                  profile.isFollowing
-                    ? "border border-border bg-surface text-ink hover:border-accent hover:text-accent"
-                    : "bg-brand text-white hover:bg-brand-dark"
-                }`}
-              >
-                {savingFollow ? "Saving..." : profile.isFollowing ? "Following" : "Follow"}
-              </button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleFollow}
+                  disabled={savingFollow}
+                  className={`min-h-10 rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-50 ${
+                    profile.isFollowing
+                      ? "border border-border bg-surface text-ink hover:border-accent hover:text-accent"
+                      : "bg-brand text-white hover:bg-brand-dark"
+                  }`}
+                >
+                  {savingFollow ? "Saving..." : profile.isFollowing ? "Following" : "Follow"}
+                </button>
+                {profile.canMessage && (
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent("socialx-chat-toggle", {
+                      detail: { username: profile.username },
+                    }))}
+                    className="min-h-10 rounded-full border border-brand px-5 text-sm font-semibold text-brand hover:bg-brand-light"
+                  >
+                    Message
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>

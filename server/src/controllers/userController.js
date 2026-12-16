@@ -77,6 +77,14 @@ export const getUserProfile = async (req, res) => {
       req.userId ? User.findById(req.userId).select("following") : null,
     ]);
 
+    const isFollowing = Boolean(
+      viewer?.following.some((id) => id.toString() === user._id.toString())
+    );
+    const isMutualForMessaging =
+      Boolean(viewer) &&
+      isFollowing &&
+      user.following.some((id) => id.toString() === viewer._id.toString());
+
     res.json({
       user: {
         _id: user._id,
@@ -90,7 +98,8 @@ export const getUserProfile = async (req, res) => {
         createdAt: user.createdAt,
         followerCount,
         followingCount: user.following.length,
-        isFollowing: Boolean(viewer?.following.some((id) => id.toString() === user._id.toString())),
+        isFollowing,
+        canMessage: isMutualForMessaging,
       },
       posts,
     });
@@ -116,7 +125,7 @@ export const searchUsers = async (req, res) => {
           { displayName: { $regex: escapeRegex(query), $options: "i" } },
         ],
       })
-        .select("username displayName avatarColor profilePhoto emailVerified")
+        .select("username displayName avatarColor profilePhoto emailVerified following")
         .limit(50),
     ]);
 
@@ -133,6 +142,8 @@ export const searchUsers = async (req, res) => {
           profilePhoto: user.profilePhoto,
           emailVerified: Boolean(user.emailVerified),
           isFollowing,
+          canMessage: isFollowing &&
+            user.following.some((id) => id.toString() === viewer._id.toString()),
           score,
         };
       })

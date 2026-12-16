@@ -9,6 +9,7 @@ import postRoutes from "./routes/postRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import gifRoutes from "./routes/gifRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import chatRoutes from "./routes/chatRoutes.js";
 
 // Load .env from the server/ folder explicitly. Without an explicit path,
 // dotenv only looks in process.cwd() — the folder you happened to run the
@@ -36,6 +37,7 @@ app.use("/api/posts", postRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/gifs", gifRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/chats", chatRoutes);
 
 // Simple health check, useful to confirm the server is running
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));

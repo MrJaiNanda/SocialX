@@ -11,7 +11,7 @@ const notificationSchema = new mongoose.Schema(
     body: { type: String, required: true, maxlength: 240 },
     url: { type: String, required: true, maxlength: 300 },
     tag: { type: String, required: true, maxlength: 160 },
-    type: { type: String, enum: ["follow", "reply"], required: true },
+    type: { type: String, enum: ["follow", "reply", "message"], required: true },
     createdAt: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 30 },
   },
   { versionKey: false }

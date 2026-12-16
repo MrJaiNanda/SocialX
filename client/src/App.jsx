@@ -10,6 +10,7 @@ import Settings from "./pages/Settings.jsx";
 import Search from "./pages/Search.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import InAppNotifications from "./components/InAppNotifications.jsx";
+import ChatDock from "./components/ChatDock.jsx";
 
 export default function App() {
   const { user } = useAuth();
@@ -18,6 +19,7 @@ export default function App() {
     <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
       <Navbar />
       {user && <InAppNotifications />}
+      {user && <ChatDock />}
       <Routes>
         <Route
           path="/"
@@ -40,6 +42,22 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Search />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/chat"
+          element={
+            <ProtectedRoute>
+              <Feed />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/chat/:username"
+          element={
+            <ProtectedRoute>
+              <Feed />
             </ProtectedRoute>
           }
         />

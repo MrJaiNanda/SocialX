@@ -58,6 +58,17 @@ export default function Navbar() {
                   <path d="m20 20-4-4" />
                 </svg>
               </Link>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent("socialx-chat-toggle"))}
+                aria-label="Open chats"
+                title="Open chats"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-subtext hover:bg-muted hover:text-brand"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                  <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+                </svg>
+              </button>
               <Link
                 to="/settings"
                 aria-label="Settings"
@@ -120,6 +131,17 @@ export default function Navbar() {
               </svg>
               <span>Profile</span>
             </NavLink>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("socialx-chat-toggle"))}
+              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-subtext hover:text-brand"
+              aria-label="Chats"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+              </svg>
+              <span>Chats</span>
+            </button>
             <NavLink to="/settings" className={mobileNavLinkClass} aria-label="Settings">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
                 <circle cx="12" cy="12" r="3" />
