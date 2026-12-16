@@ -9,6 +9,7 @@ const FEED_REFRESH_INTERVAL = 30_000;
 
 export default function Feed() {
   const { user } = useAuth();
+  const interestsKey = user?.interests?.join("|") || "";
   const [feedType, setFeedType] = useState("all");
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -57,10 +58,16 @@ export default function Feed() {
       clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [feedType, user?.id]);
+  }, [feedType, user?.id, interestsKey]);
 
   const handlePostCreated = (newPost) => {
-    if (feedType === "all") setPosts((prev) => [newPost, ...prev]);
+    if (feedType === "all") {
+      setPosts((prev) => [newPost, ...prev]);
+      void api
+        .get("/posts", { params: { feed: feedType } })
+        .then((res) => setPosts(res.data.posts))
+        .catch(() => setRefreshError(true));
+    }
   };
 
   const handlePostDeleted = (postId) => {
@@ -78,7 +85,7 @@ export default function Feed() {
         className="mb-4 grid grid-cols-2 rounded-xl border border-border bg-surface p-1 shadow-sm"
       >
         {[
-          { id: "all", label: "Latest" },
+          { id: "all", label: "For You" },
           { id: "following", label: "Following" },
         ].map((feed) => (
           <button
@@ -99,6 +106,11 @@ export default function Feed() {
           </button>
         ))}
       </div>
+      <p className="mb-3 text-center text-xs text-subtext">
+        {feedType === "following"
+          ? "Newest posts from accounts you follow"
+          : "Ranked by your topics and recent activity"}
+      </p>
 
       {loading && <p className="text-center text-subtext py-10">Loading feed...</p>}
       {error && <p className="text-center text-accent py-10">{error}</p>}

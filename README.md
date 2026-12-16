@@ -99,10 +99,11 @@ Open http://localhost:5173 in your browser, sign up for an account, and start po
 - Sign up / log in with a hashed password and a JWT session
 - Reset a forgotten password using a time-limited email verification code
 - Post short text updates to a public feed
-- Switch between the latest public feed and a feed containing posts from accounts you follow
+- Switch between a topic-ranked For You feed and a newest-first feed containing posts from accounts you follow
 - Follow and unfollow accounts, with follower and following counts on profiles
 - Install SocialX as a PWA and opt in to push notifications for followed users' posts, replies and likes on your posts, and new followers
 - Switch between light and dark themes; your choice is saved on this device
+- Set up to 10 feed topics; the For You feed also learns topic signals from your posts and followed accounts
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts

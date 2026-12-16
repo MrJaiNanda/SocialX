@@ -13,6 +13,66 @@ const contentNames = { Post: "Posts", Reply: "Replies" };
 const MAX_PHOTO_LENGTH = 1_600_000;
 const MAX_AUDIO_LENGTH = 3_000_000;
 const MAX_VIDEO_LENGTH = 4_200_000;
+const TOPIC_STOP_WORDS = new Set([
+  "about", "after", "again", "also", "and", "are", "because", "been", "before",
+  "being", "but", "can", "could", "did", "does", "doing", "down", "each",
+  "from", "get", "got", "had", "has", "have", "her", "here", "him", "his",
+  "how", "into", "its", "just", "like", "made", "make", "more", "most",
+  "much", "not", "now", "our", "out", "over", "own", "really", "same",
+  "she", "should", "some", "such", "than", "that", "the", "their", "them",
+  "then", "there", "these", "they", "this", "those", "through", "time",
+  "too", "under", "very", "was", "way", "were", "what", "when", "where",
+  "which", "while", "who", "will", "with", "would", "you", "your",
+]);
+
+const getTopicTokens = (text) =>
+  (text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [])
+    .filter((token) => !TOPIC_STOP_WORDS.has(token));
+
+const inferTopics = (posts) => {
+  const frequencies = new Map();
+  posts.forEach((post) => {
+    new Set(getTopicTokens(post.text || "")).forEach((token) => {
+      frequencies.set(token, (frequencies.get(token) || 0) + 1);
+    });
+  });
+  return [...frequencies.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 15)
+    .map(([topic]) => topic);
+};
+
+const rankByTopicRelevance = (posts, explicitTopics, inferredTopics) => {
+  const explicit = explicitTopics.map((topic) => ({
+    phrase: topic.toLowerCase().trim(),
+    tokens: new Set(getTopicTokens(topic)),
+  })).filter((topic) => topic.phrase);
+  const inferred = new Set(inferredTopics);
+  const postText = (post) => (post.text || "").toLowerCase();
+  const scorePost = (post) => {
+    const text = postText(post);
+    const tokens = new Set(getTopicTokens(text));
+    const explicitScore = explicit.reduce((score, topic) => {
+      const phraseMatch = text.includes(topic.phrase);
+      const tokenMatches = [...topic.tokens].filter((token) => tokens.has(token)).length;
+      return score + (phraseMatch ? 5 : tokenMatches ? 3 : 0);
+    }, 0);
+    const inferredScore = [...inferred].reduce(
+      (score, topic) => score + (tokens.has(topic) ? 1 : 0),
+      0
+    );
+    return explicitScore + inferredScore;
+  };
+
+  return posts
+    .map((post, index) => ({ post, index, score: scorePost(post) }))
+    .sort((a, b) =>
+      b.score - a.score ||
+      new Date(b.post.createdAt).getTime() - new Date(a.post.createdAt).getTime() ||
+      a.index - b.index
+    )
+    .map(({ post }) => post);
+};
 
 const validateContent = (text, media, maxLength, label) => {
   if (typeof text !== "string") return `${label} text must be text.`;
@@ -65,17 +125,26 @@ export const getFeed = async (req, res) => {
       return res.status(400).json({ message: "Choose the all or following feed." });
     }
 
-    let query = {};
-    if (feedType === "following") {
-      const user = await User.findById(req.userId).select("following");
-      if (!user) return res.status(404).json({ message: "User not found." });
-      query = { author: { $in: user.following } };
-    }
+    const user = await User.findById(req.userId).select("following interests");
+    if (!user) return res.status(404).json({ message: "User not found." });
+    const query = feedType === "following"
+      ? { author: { $in: user.following } }
+      : {};
 
-    const posts = await Post.find(query)
-      .sort({ createdAt: -1 })
+    let posts = await Post.find(query)
+      .sort({ createdAt: -1, _id: -1 })
       .populate("author", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);
+
+    if (feedType === "all" && posts.length > 0) {
+      const relevantAuthors = [user._id, ...user.following];
+      const authoredPosts = await Post.find({ author: { $in: relevantAuthors } })
+        .select("text")
+        .sort({ createdAt: -1 })
+        .limit(200);
+      const inferredTopics = inferTopics(authoredPosts);
+      posts = rankByTopicRelevance(posts, user.interests || [], inferredTopics);
+    }
 
     res.json({ posts });
   } catch (error) {

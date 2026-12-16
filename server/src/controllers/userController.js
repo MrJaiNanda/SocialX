@@ -6,7 +6,7 @@ import { notifyUser } from "../services/pushNotifications.js";
 export const getUserProfile = async (req, res) => {
   try {
     const user = await User.findOne({ username: req.params.username }).select(
-      "username bio avatarColor profilePhoto createdAt following"
+      "username bio avatarColor profilePhoto createdAt following interests"
     );
 
     if (!user) {
@@ -30,6 +30,7 @@ export const getUserProfile = async (req, res) => {
         bio: user.bio,
         avatarColor: user.avatarColor,
         profilePhoto: user.profilePhoto,
+        ...(req.userId === user._id.toString() ? { interests: user.interests || [] } : {}),
         createdAt: user.createdAt,
         followerCount,
         followingCount: user.following.length,
@@ -132,6 +133,30 @@ export const updateProfile = async (req, res) => {
       updates.profilePhoto = profilePhoto;
     }
 
+    if (Object.hasOwn(req.body, "interests")) {
+      const { interests } = req.body;
+      if (
+        !Array.isArray(interests) ||
+        interests.length > 10 ||
+        interests.some((interest) =>
+          typeof interest !== "string" ||
+          !interest.trim() ||
+          interest.trim().length > 40
+        )
+      ) {
+        return res.status(400).json({
+          message: "Choose up to 10 topics, each 40 characters or fewer.",
+        });
+      }
+      const uniqueInterests = new Map();
+      interests.forEach((interest) => {
+        const topic = interest.trim();
+        const key = topic.toLowerCase();
+        if (!uniqueInterests.has(key)) uniqueInterests.set(key, topic);
+      });
+      updates.interests = [...uniqueInterests.values()];
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ message: "No profile details were provided." });
     }
@@ -146,6 +171,7 @@ export const updateProfile = async (req, res) => {
         bio: user.bio,
         avatarColor: user.avatarColor,
         profilePhoto: user.profilePhoto,
+        interests: user.interests || [],
       },
     });
   } catch (error) {
