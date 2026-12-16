@@ -2,6 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --color-ink: 20 23 31;
+  --color-brand: 45 91 255;
+  --color-brand-dark: 30 63 204;
+  --color-brand-light: 232 237 255;
+  --color-accent: 225 73 60;
+  --color-accent-light: 253 236 234;
+  --color-surface: 255 255 255;
+  --color-muted: 244 245 247;
+  --color-border: 227 229 234;
+  --color-subtext: 91 96 114;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: 240 242 248;
+  --color-brand: 111 145 255;
+  --color-brand-dark: 80 119 255;
+  --color-brand-light: 35 46 78;
+  --color-accent: 255 112 102;
+  --color-accent-light: 72 39 38;
+  --color-surface: 25 29 38;
+  --color-muted: 16 19 26;
+  --color-border: 53 59 72;
+  --color-subtext: 177 184 199;
+}
+
 body {
   @apply bg-muted text-ink font-sans antialiased;
 }

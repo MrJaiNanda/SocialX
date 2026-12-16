@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import api from "../api/axios.js";
+import { preparePhoto, prepareVideo } from "../utils/media.js";
 
 export const STICKERS = ["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"];
 
@@ -18,6 +19,25 @@ function GifIcon() {
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <path d="M8 9v6m-3-3h6" />
       <path d="M14 9h4v6h-4z" />
+    </svg>
+  );
+}
+
+function PhotoIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8.5" cy="9" r="1.5" />
+      <path d="m21 15-5-5L5 20" />
+    </svg>
+  );
+}
+
+function VideoIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      <rect x="3" y="5" width="13" height="14" rx="2" />
+      <path d="m16 10 5-3v10l-5-3z" />
     </svg>
   );
 }
@@ -59,15 +79,33 @@ export function MediaAttachment({ media }) {
     return <audio controls preload="metadata" src={media.value} className="my-3 max-w-full" />;
   }
 
+  if (media.type === "video") {
+    return (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        src={media.value}
+        className="my-3 max-h-96 max-w-full rounded-xl bg-black"
+      >
+        Your browser does not support video playback.
+      </video>
+    );
+  }
+
   return null;
 }
 
 export default function MediaPicker({ media, onChange }) {
   const inputId = useId();
+  const photoInput = useRef(null);
+  const videoInput = useRef(null);
   const isGifOrSticker = media?.type === "gif" || media?.type === "sticker";
   const [open, setOpen] = useState(false);
   const [gifUrl, setGifUrl] = useState(media?.type === "gif" ? media.value : "");
   const [error, setError] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [preparingMedia, setPreparingMedia] = useState(false);
   const [search, setSearch] = useState("");
   const [gifs, setGifs] = useState([]);
   const [loadingGifs, setLoadingGifs] = useState(false);
@@ -105,24 +143,79 @@ export default function MediaPicker({ media, onChange }) {
     }
   };
 
+  const handleMediaFile = async (event, prepare) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setFileError("");
+    setPreparingMedia(true);
+    try {
+      onChange(await prepare(file));
+    } catch (fileProcessingError) {
+      setFileError(fileProcessingError.message || "Could not prepare this attachment.");
+    } finally {
+      setPreparingMedia(false);
+    }
+  };
+
   return (
     <div className="mt-2">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={togglePicker}
           aria-expanded={open}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+          aria-label={isGifOrSticker ? "Change GIF or sticker" : "Add GIF"}
+          title={isGifOrSticker ? "Change GIF or sticker" : "Add GIF"}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand"
         >
           <GifIcon />
-          {isGifOrSticker ? "Change GIF" : "Add GIF"}
         </button>
-        {isGifOrSticker && (
+        <button
+          type="button"
+          onClick={() => photoInput.current?.click()}
+          disabled={preparingMedia}
+          aria-label="Add photo"
+          title="Add photo"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+        >
+          <PhotoIcon />
+        </button>
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          onChange={(event) => void handleMediaFile(event, preparePhoto)}
+          className="sr-only"
+          aria-label="Choose a photo"
+        />
+        <button
+          type="button"
+          onClick={() => videoInput.current?.click()}
+          disabled={preparingMedia}
+          aria-label="Add video"
+          title="Add video"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+        >
+          <VideoIcon />
+        </button>
+        <input
+          ref={videoInput}
+          type="file"
+          accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+          onChange={(event) => void handleMediaFile(event, prepareVideo)}
+          className="sr-only"
+          aria-label="Choose a video"
+        />
+        {preparingMedia && <span role="status" className="text-xs text-subtext">Preparing attachment...</span>}
+        {media && (
           <button
             type="button"
             onClick={() => {
               onChange(null);
               setError("");
+              setFileError("");
             }}
             className="text-sm text-subtext hover:text-accent"
           >
@@ -228,6 +321,7 @@ export default function MediaPicker({ media, onChange }) {
           {error && <p role="alert" className="mt-2 text-sm text-accent">{error}</p>}
         </div>
       )}
+      {fileError && <p role="alert" className="mt-2 text-sm text-accent">{fileError}</p>}
     </div>
   );
 }

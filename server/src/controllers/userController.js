@@ -1,5 +1,6 @@
 import User from "../models/User.js";
 import Post from "../models/Post.js";
+import { notifyUser } from "../services/pushNotifications.js";
 
 // GET /api/users/:username - a public profile page with that user's posts
 export const getUserProfile = async (req, res) => {
@@ -48,15 +49,28 @@ export const followUser = async (req, res) => {
     if (target._id.toString() === req.userId) {
       return res.status(400).json({ message: "You cannot follow yourself." });
     }
+    const alreadyFollowing = await User.exists({
+      _id: req.userId,
+      following: target._id,
+    });
 
     const currentUser = await User.findByIdAndUpdate(
       req.userId,
       { $addToSet: { following: target._id } },
       { new: true }
-    ).select("following");
+    ).select("username following");
     if (!currentUser) return res.status(404).json({ message: "User not found." });
 
     const followerCount = await User.countDocuments({ following: target._id });
+    if (!alreadyFollowing) {
+      void notifyUser({
+        userId: target._id,
+        title: "New follower",
+        body: `${currentUser.username} started following you.`,
+        url: `#/profile/${encodeURIComponent(currentUser.username)}`,
+        tag: `follow-${req.userId}`,
+      }).catch((error) => console.error("Could not notify followed user:", error.message));
+    }
     res.json({
       isFollowing: true,
       followerCount,

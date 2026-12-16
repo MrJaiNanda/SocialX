@@ -1,5 +1,9 @@
 import Post from "../models/Post.js";
 import User from "../models/User.js";
+import {
+  notifyFollowersOfPost,
+  notifyUser,
+} from "../services/pushNotifications.js";
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
@@ -8,6 +12,7 @@ const STICKERS = new Set(["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉"
 const contentNames = { Post: "Posts", Reply: "Replies" };
 const MAX_PHOTO_LENGTH = 1_600_000;
 const MAX_AUDIO_LENGTH = 3_000_000;
+const MAX_VIDEO_LENGTH = 4_200_000;
 
 const validateContent = (text, media, maxLength, label) => {
   if (typeof text !== "string") return `${label} text must be text.`;
@@ -33,6 +38,12 @@ const validateContent = (text, media, maxLength, label) => {
     media.value.length <= MAX_AUDIO_LENGTH &&
     /^data:audio\/(?:webm|ogg|mp4|mpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
   ) return null;
+  if (
+    media.type === "video" &&
+    typeof media.value === "string" &&
+    media.value.length <= MAX_VIDEO_LENGTH &&
+    /^data:video\/(?:mp4|webm|quicktime);base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
+  ) return null;
   if (media.type === "gif" && typeof media.value === "string" && media.value.length <= 2000) {
     try {
       if (new URL(media.value).protocol === "https:") return null;
@@ -40,7 +51,7 @@ const validateContent = (text, media, maxLength, label) => {
       return "Enter a valid HTTPS GIF image URL.";
     }
   }
-  return "Choose a valid HTTPS GIF image URL or sticker.";
+  return "Choose a valid photo, video, HTTPS GIF image URL, or sticker.";
 };
 
 const cleanMedia = (media) =>
@@ -85,6 +96,11 @@ export const createPost = async (req, res) => {
       media: cleanMedia(media),
     });
     await post.populate("author", AUTHOR_FIELDS);
+    void notifyFollowersOfPost({
+      authorId: req.userId,
+      authorName: post.author.username,
+      postId: post._id,
+    }).catch((error) => console.error("Could not notify post followers:", error.message));
 
     res.status(201).json({ post });
   } catch (error) {
@@ -146,6 +162,16 @@ export const toggleLike = async (req, res) => {
     }
 
     await post.save();
+    if (!alreadyLiked && post.author.toString() !== req.userId) {
+      const actor = await User.findById(req.userId).select("username");
+      void notifyUser({
+        userId: post.author,
+        title: "New like",
+        body: `${actor?.username || "Someone"} liked your post.`,
+        url: "#/",
+        tag: `like-${post._id}-${req.userId}`,
+      }).catch((error) => console.error("Could not notify post author:", error.message));
+    }
     res.json({ likes: post.likes });
   } catch (error) {
     res.status(500).json({ message: "Could not update the like." });
@@ -165,6 +191,16 @@ export const addComment = async (req, res) => {
     post.comments.push({ user: req.userId, text: text.trim(), media: cleanMedia(media) });
     await post.save();
     await post.populate("comments.user", AUTHOR_FIELDS);
+    if (post.author.toString() !== req.userId) {
+      const actor = post.comments[post.comments.length - 1]?.user;
+      void notifyUser({
+        userId: post.author,
+        title: "New reply",
+        body: `${actor?.username || "Someone"} replied to your post.`,
+        url: "#/",
+        tag: `reply-${post._id}-${post.comments[post.comments.length - 1]?._id}`,
+      }).catch((error) => console.error("Could not notify post author:", error.message));
+    }
 
     res.status(201).json({ comments: post.comments });
   } catch (error) {

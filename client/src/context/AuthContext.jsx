@@ -36,7 +36,25 @@ export function AuthProvider({ children }) {
     setUser(res.data.user);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          try {
+            await api.delete("/notifications/push/subscription", {
+              data: subscription.toJSON(),
+            });
+          } catch (error) {
+            console.error("Could not remove the logged-out push subscription:", error);
+          }
+          await subscription.unsubscribe();
+        }
+      }
+    } catch (error) {
+      console.error("Could not clean up push notifications during logout:", error);
+    }
     localStorage.removeItem("socialx_token");
     setUser(null);
   };

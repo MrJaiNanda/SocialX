@@ -1,5 +1,16 @@
 import mongoose from "mongoose";
 
+const pushSubscriptionSchema = new mongoose.Schema(
+  {
+    endpoint: { type: String, required: true, maxlength: 2048 },
+    keys: {
+      p256dh: { type: String, required: true, maxlength: 256 },
+      auth: { type: String, required: true, maxlength: 128 },
+    },
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     username: {
@@ -37,6 +48,10 @@ const userSchema = new mongoose.Schema(
     },
     following: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: [],
+    },
+    pushSubscriptions: {
+      type: [pushSubscriptionSchema],
       default: [],
     },
     passwordResetOtpHash: {

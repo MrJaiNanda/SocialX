@@ -3,6 +3,7 @@ import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import PostForm from "../components/PostForm.jsx";
 import PostCard from "../components/PostCard.jsx";
+import AppSetupPrompt from "../components/AppSetupPrompt.jsx";
 
 const FEED_REFRESH_INTERVAL = 30_000;
 
@@ -69,6 +70,7 @@ export default function Feed() {
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
       <PostForm onPostCreated={handlePostCreated} />
+      <AppSetupPrompt />
 
       <div
         role="tablist"

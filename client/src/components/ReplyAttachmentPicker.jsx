@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { preparePhoto, prepareVideo, readAsDataUrl } from "../utils/media.js";
 
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-const MAX_PHOTO_DATA_LENGTH = 1_600_000;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_RECORDING_MS = 30_000;
 
@@ -42,47 +41,33 @@ function MicrophoneIcon() {
   );
 }
 
-const readAsDataUrl = (blob) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Could not read the selected file."));
-    reader.readAsDataURL(blob);
-  });
-
-async function preparePhoto(file) {
-  if (!file.type.startsWith("image/") || file.size > MAX_PHOTO_BYTES) {
-    throw new Error("Choose an image smaller than 8 MB.");
-  }
-
-  const bitmap = await createImageBitmap(file);
-  try {
-    const maxDimension = 1280;
-    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Could not process this photo.");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-
-    for (const quality of [0.82, 0.68, 0.54]) {
-      const value = canvas.toDataURL("image/jpeg", quality);
-      if (value.length <= MAX_PHOTO_DATA_LENGTH) return { type: "photo", value };
-    }
-    throw new Error("This photo is too large to attach. Choose a smaller image.");
-  } finally {
-    bitmap.close();
-  }
+function VideoIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <rect x="3" y="5" width="13" height="14" rx="2" />
+      <path d="m16 10 5-3v10l-5-3z" />
+    </svg>
+  );
 }
 
 export default function ReplyAttachmentPicker({ media, onChange }) {
   const fileInput = useRef(null);
+  const videoInput = useRef(null);
   const recorder = useRef(null);
   const chunks = useRef([]);
   const stopTimer = useRef(null);
   const [recording, setRecording] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const [savingVideo, setSavingVideo] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => () => {
@@ -103,6 +88,22 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
       setError(err.message || "Could not process this photo.");
     } finally {
       setSavingPhoto(false);
+    }
+  };
+
+  const handleVideoChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setError("");
+    setSavingVideo(true);
+    try {
+      onChange(await prepareVideo(file));
+    } catch (err) {
+      setError(err.message || "Could not process this video.");
+    } finally {
+      setSavingVideo(false);
     }
   };
 
@@ -181,11 +182,12 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
-          disabled={savingPhoto || recording}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline disabled:opacity-50"
+          disabled={savingPhoto || savingVideo || recording}
+          aria-label="Add photo"
+          title="Add photo"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
         >
           <PhotoIcon />
-          {savingPhoto ? "Preparing photo..." : "Add photo"}
         </button>
         <input
           ref={fileInput}
@@ -195,11 +197,31 @@ export default function ReplyAttachmentPicker({ media, onChange }) {
           className="sr-only"
           aria-label="Choose a reply photo"
         />
+        {savingPhoto && <span role="status" className="text-xs text-subtext">Preparing photo...</span>}
+        <button
+          type="button"
+          onClick={() => videoInput.current?.click()}
+          disabled={savingPhoto || savingVideo || recording}
+          aria-label="Add video"
+          title="Add video"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+        >
+          <VideoIcon />
+        </button>
+        <input
+          ref={videoInput}
+          type="file"
+          accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+          onChange={handleVideoChange}
+          className="sr-only"
+          aria-label="Choose a reply video"
+        />
+        {savingVideo && <span role="status" className="text-xs text-subtext">Preparing video...</span>}
         {!recording ? (
           <button
             type="button"
             onClick={startRecording}
-            disabled={savingPhoto}
+            disabled={savingPhoto || savingVideo}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline disabled:opacity-50"
           >
             <MicrophoneIcon />
