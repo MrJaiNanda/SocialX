@@ -18,13 +18,14 @@ export default function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-10 bg-surface border-b border-border">
-      <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-        <Link to="/" className="text-xl font-extrabold text-brand tracking-tight">
-          SocialX
-        </Link>
+    <>
+      <header className="sticky top-0 z-10 bg-surface border-b border-border">
+        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+          <Link to="/" className="text-xl font-extrabold text-brand tracking-tight">
+            SocialX
+          </Link>
 
-        <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
           <button
             type="button"
             onClick={toggleTheme}
@@ -97,12 +98,13 @@ export default function Navbar() {
               </Link>
             </>
           )}
+          </div>
         </div>
-      </div>
+      </header>
       {user && (
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden"
+          className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden"
         >
           <div className="mx-auto flex max-w-md items-center justify-around">
             <NavLink to="/" end className={mobileNavLinkClass} aria-label="Home">
@@ -111,7 +113,7 @@ export default function Navbar() {
               </svg>
               <span>Home</span>
             </NavLink>
-            <NavLink to={`/profile/${user.username}`} className={mobileNavLinkClass} aria-label="Profile">
+            <NavLink to={`/profile/${encodeURIComponent(user.username)}`} className={mobileNavLinkClass} aria-label="Profile">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
                 <circle cx="12" cy="8" r="4" />
                 <path d="M5 21a7 7 0 0 1 14 0" />
@@ -128,6 +130,6 @@ export default function Navbar() {
           </div>
         </nav>
       )}
-    </header>
+    </>
   );
 }

@@ -23,9 +23,13 @@ export default function Profile() {
   const [savingFollow, setSavingFollow] = useState(false);
   const [followError, setFollowError] = useState("");
 
-  const isOwnProfile = user && user.username === username;
+  const isOwnProfile =
+    user && user.username?.toLowerCase() === username?.toLowerCase();
 
   useEffect(() => {
+    setError("");
+    setProfile(null);
+    setPosts([]);
     setLoading(true);
     api
       .get(`/users/${username}`)

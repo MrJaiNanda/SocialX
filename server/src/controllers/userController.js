@@ -58,7 +58,8 @@ const scoreSearchResult = (user, query, followingIds) => {
 // GET /api/users/:username - a public profile page with that user's posts
 export const getUserProfile = async (req, res) => {
   try {
-    const user = await User.findOne({ username: req.params.username }).select(
+    const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
+    const user = await User.findOne({ username: usernamePattern }).select(
       "username displayName emailVerified bio avatarColor profilePhoto createdAt following interests"
     );
 
@@ -146,7 +147,8 @@ export const searchUsers = async (req, res) => {
 
 export const followUser = async (req, res) => {
   try {
-    const target = await User.findOne({ username: req.params.username }).select("_id following");
+    const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
+    const target = await User.findOne({ username: usernamePattern }).select("_id following");
     if (!target) return res.status(404).json({ message: "User not found." });
     if (target._id.toString() === req.userId) {
       return res.status(400).json({ message: "You cannot follow yourself." });
@@ -185,7 +187,8 @@ export const followUser = async (req, res) => {
 
 export const unfollowUser = async (req, res) => {
   try {
-    const target = await User.findOne({ username: req.params.username }).select("_id");
+    const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
+    const target = await User.findOne({ username: usernamePattern }).select("_id");
     if (!target) return res.status(404).json({ message: "User not found." });
     if (target._id.toString() === req.userId) {
       return res.status(400).json({ message: "You cannot unfollow yourself." });
