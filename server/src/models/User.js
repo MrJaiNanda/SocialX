@@ -58,7 +58,7 @@ const userSchema = new mongoose.Schema(
       default: "#2D5BFF",
     },
     profilePhoto: {
-      type: String,
+      type: mongoose.Schema.Types.Mixed,
       default: null,
     },
     following: {

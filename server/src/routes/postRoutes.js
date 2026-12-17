@@ -11,6 +11,7 @@ import {
   deleteComment,
 } from "../controllers/postController.js";
 import { requireAuth } from "../middleware/auth.js";
+import { uploadMedia } from "../middleware/upload.js";
 
 const router = express.Router();
 
@@ -19,12 +20,12 @@ router.use(requireAuth);
 
 router.get("/", getFeed);
 router.get("/search", searchPosts);
-router.post("/", createPost);
-router.patch("/:id", updatePost);
+router.post("/", uploadMedia, createPost);
+router.patch("/:id", uploadMedia, updatePost);
 router.delete("/:id", deletePost);
 router.post("/:id/like", toggleLike);
-router.post("/:id/comments", addComment);
-router.patch("/:id/comments/:commentId", updateComment);
+router.post("/:id/comments", uploadMedia, addComment);
+router.patch("/:id/comments/:commentId", uploadMedia, updateComment);
 router.delete("/:id/comments/:commentId", deleteComment);
 
 export default router;

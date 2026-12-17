@@ -3,6 +3,7 @@ import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
+import { createMediaFormData } from "../utils/media.js";
 
 const MAX_LENGTH = 500;
 
@@ -13,6 +14,7 @@ export default function PostForm({ onPostCreated }) {
   const [media, setMedia] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -21,7 +23,11 @@ export default function PostForm({ onPostCreated }) {
     setSubmitting(true);
     setError("");
     try {
-      const res = await api.post("/posts", { text, media });
+      const res = await api.post("/posts", createMediaFormData(text, media), {
+        onUploadProgress: ({ loaded, total }) => {
+          if (total) setUploadProgress(Math.round((loaded / total) * 100));
+        },
+      });
       setText("");
       setMedia(null);
       onPostCreated(res.data.post);
@@ -29,6 +35,7 @@ export default function PostForm({ onPostCreated }) {
       setError(err.response?.data?.message || "Could not post that. Try again.");
     } finally {
       setSubmitting(false);
+      setUploadProgress(0);
     }
   };
 
@@ -58,7 +65,7 @@ export default function PostForm({ onPostCreated }) {
           disabled={(!text.trim() && !media) || submitting}
           className="bg-brand text-white text-sm font-semibold px-5 py-2 rounded-full hover:bg-brand-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
-          {submitting ? "Posting..." : "Post"}
+          {submitting ? uploadProgress ? `Uploading ${uploadProgress}%` : "Posting..." : "Post"}
         </button>
       </div>
     </form>

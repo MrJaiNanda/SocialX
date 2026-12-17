@@ -4,6 +4,7 @@ import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
+import { createMediaFormData, prepareAudio } from "../utils/media.js";
 
 export default function ChatDock() {
   const { user } = useAuth();
@@ -20,6 +21,8 @@ export default function ChatDock() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [deletingMessageId, setDeletingMessageId] = useState("");
   const recorder = useRef(null);
   const chunks = useRef([]);
   const stopTimer = useRef(null);
@@ -100,6 +103,7 @@ export default function ChatDock() {
     setSelectedUsername(conversation.peer.username);
     setMessages([]);
     setPeer(conversation.peer);
+    setMedia(null);
     setMinimized(false);
   };
 
@@ -112,7 +116,12 @@ export default function ChatDock() {
     try {
       const response = await api.post(
         `/chats/${encodeURIComponent(selectedUsername)}/messages`,
-        { text: text.trim(), media }
+        createMediaFormData(text.trim(), media),
+        {
+          onUploadProgress: ({ loaded, total }) => {
+            if (total) setUploadProgress(Math.round((loaded / total) * 100));
+          },
+        }
       );
       setMessages((current) => [...current, response.data.message]);
       setText("");
@@ -122,6 +131,23 @@ export default function ChatDock() {
       setError(requestError.response?.data?.message || "Could not send the message.");
     } finally {
       setSending(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const deleteMessage = async (messageId) => {
+    if (!window.confirm("Delete this message?")) return;
+    setDeletingMessageId(messageId);
+    try {
+      await api.delete(
+        `/chats/${encodeURIComponent(selectedUsername)}/messages/${encodeURIComponent(messageId)}`
+      );
+      setMessages((current) => current.filter((message) => message._id !== messageId));
+      void loadConversations();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Could not delete this message.");
+    } finally {
+      setDeletingMessageId("");
     }
   };
 
@@ -153,14 +179,11 @@ export default function ChatDock() {
         setRecording(false);
         const blob = new Blob(chunks.current, { type: currentRecorder.mimeType || "audio/webm" });
         chunks.current = [];
-        if (blob.size > 2 * 1024 * 1024) {
-          setError("Voice notes must be 2 MB or smaller.");
-          return;
+        try {
+          setMedia(prepareAudio(blob));
+        } catch (recordingError) {
+          setError(recordingError.message || "Could not prepare the voice note.");
         }
-        const reader = new FileReader();
-        reader.onload = () => setMedia({ type: "audio", value: reader.result });
-        reader.onerror = () => setError("Could not prepare the voice note.");
-        reader.readAsDataURL(blob);
       };
       currentRecorder.start();
       setRecording(true);
@@ -205,7 +228,7 @@ export default function ChatDock() {
               <div className="hidden w-64 shrink-0 border-r border-border sm:flex sm:flex-col">
                 <div className="flex h-14 items-center justify-between border-b border-border px-4">
                   <h2 className="font-bold text-ink">Chats</h2>
-                  <button type="button" onClick={() => setMinimized(true)} aria-label="Minimize chats" className="h-8 w-8 rounded-full text-subtext hover:bg-muted">−</button>
+                  <button type="button" onClick={() => { setMedia(null); setMinimized(true); }} aria-label="Minimize chats" className="h-8 w-8 rounded-full text-subtext hover:bg-muted">−</button>
                 </div>
                 <ChatList conversations={conversations} selectedUsername={selectedUsername} onChoose={chooseConversation} />
               </div>
@@ -222,8 +245,8 @@ export default function ChatDock() {
                   ) : (
                     <h2 className="min-w-0 flex-1 font-bold text-ink">Messages</h2>
                   )}
-                  <button type="button" onClick={() => setMinimized(true)} aria-label="Minimize chat" className="hidden h-9 w-9 items-center justify-center rounded-full text-subtext hover:bg-muted sm:inline-flex">−</button>
-                  <button type="button" onClick={() => { setOpen(false); if (location.pathname.startsWith("/chat")) navigate("/"); }} aria-label="Close chat" className="h-9 w-9 rounded-full text-subtext hover:bg-muted">×</button>
+                  <button type="button" onClick={() => { setMedia(null); setMinimized(true); }} aria-label="Minimize chat" className="hidden h-9 w-9 items-center justify-center rounded-full text-subtext hover:bg-muted sm:inline-flex">−</button>
+                  <button type="button" onClick={() => { setMedia(null); setOpen(false); if (location.pathname.startsWith("/chat")) navigate("/"); }} aria-label="Close chat" className="h-9 w-9 rounded-full text-subtext hover:bg-muted">×</button>
                 </div>
                 {selectedUsername ? (
                   <>
@@ -239,6 +262,17 @@ export default function ChatDock() {
                               <p className={`mt-1 text-[10px] ${own ? "text-white/70" : "text-subtext"}`}>
                                 {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                               </p>
+                              {own && (
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteMessage(message._id)}
+                                  disabled={deletingMessageId === message._id}
+                                  className={`mt-1 text-[10px] underline disabled:opacity-50 ${own ? "text-white/70" : "text-subtext"}`}
+                                  aria-label="Delete message"
+                                >
+                                  {deletingMessageId === message._id ? "Deleting..." : "Delete"}
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -254,11 +288,11 @@ export default function ChatDock() {
                           rows={1} placeholder="Write a message..."
                           className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border border-border bg-muted px-3 py-2 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand" />
                         <button type="submit" disabled={sending || (!text.trim() && !media)} className="h-11 rounded-full bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40">
-                          {sending ? "..." : "Send"}
+                          {sending ? uploadProgress ? `${uploadProgress}%` : "..." : "Send"}
                         </button>
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <MediaPicker media={media} onChange={setMedia} showPhotoVideo />
+                        <MediaPicker media={media} onChange={setMedia} showPhotoVideo showDocuments />
                         {!recording ? (
                           <button type="button" onClick={startRecording} className="text-xs font-semibold text-brand">Record voice</button>
                         ) : (

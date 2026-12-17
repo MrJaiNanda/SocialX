@@ -4,15 +4,21 @@ import {
   notifyFollowersOfPost,
   notifyUser,
 } from "../services/pushNotifications.js";
+import { getUploadDetails } from "../middleware/upload.js";
+import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
+import {
+  cleanMedia,
+  isSameCloudMedia,
+  isSameLegacyMedia,
+  isValidMedia,
+  parseMediaPayload,
+} from "../services/mediaPayload.js";
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
 const AUTHOR_FIELDS = "username avatarColor profilePhoto";
 const STICKERS = new Set(["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"]);
 const contentNames = { Post: "Posts", Reply: "Replies" };
-const MAX_PHOTO_LENGTH = 1_600_000;
-const MAX_AUDIO_LENGTH = 3_000_000;
-const MAX_VIDEO_LENGTH = 4_200_000;
 const TOPIC_STOP_WORDS = new Set([
   "about", "after", "again", "also", "and", "are", "because", "been", "before",
   "being", "but", "can", "could", "did", "does", "doing", "down", "each",
@@ -74,7 +80,7 @@ const rankByTopicRelevance = (posts, explicitTopics, inferredTopics) => {
     .map(({ post }) => post);
 };
 
-const validateContent = (text, media, maxLength, label) => {
+const validateContent = (text, media, maxLength, label, allowLegacy = false) => {
   if (typeof text !== "string") return `${label} text must be text.`;
   if (text.trim().length > maxLength) {
     return `${contentNames[label]} must be ${maxLength} characters or fewer.`;
@@ -85,37 +91,58 @@ const validateContent = (text, media, maxLength, label) => {
   if (!media || typeof media !== "object" || Array.isArray(media)) {
     return "Choose a valid GIF or sticker.";
   }
-  if (media.type === "sticker" && STICKERS.has(media.value)) return null;
-  if (
-    media.type === "photo" &&
-    typeof media.value === "string" &&
-    media.value.length <= MAX_PHOTO_LENGTH &&
-    /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
-  ) return null;
-  if (
-    media.type === "audio" &&
-    typeof media.value === "string" &&
-    media.value.length <= MAX_AUDIO_LENGTH &&
-    /^data:audio\/(?:webm|ogg|mp4|mpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
-  ) return null;
-  if (
-    media.type === "video" &&
-    typeof media.value === "string" &&
-    media.value.length <= MAX_VIDEO_LENGTH &&
-    /^data:video\/(?:mp4|webm|quicktime);base64,[A-Za-z0-9+/]+={0,2}$/.test(media.value)
-  ) return null;
-  if (media.type === "gif" && typeof media.value === "string" && media.value.length <= 2000) {
-    try {
-      if (new URL(media.value).protocol === "https:") return null;
-    } catch {
-      return "Enter a valid HTTPS GIF image URL.";
-    }
+  if (media.type === "sticker" && !STICKERS.has(media.value)) return "Choose a valid GIF or sticker.";
+  if (media.type === "document") return "Documents can only be sent in chat.";
+  if (media.type === "photo" && media.url && media.resourceType !== "image") return "Choose a valid photo.";
+  if (media.type === "video" && media.url && media.resourceType !== "video") return "Choose a valid video.";
+  if (media.type === "audio" && media.url && media.resourceType !== "video") return "Choose a valid voice note.";
+  if (media.type === "gif" && typeof media.value === "string" && media.value.length > 2000) {
+    return "Enter a valid HTTPS GIF image URL.";
   }
-  return "Choose a valid photo, video, HTTPS GIF image URL, or sticker.";
+  if (!isValidMedia(media, { allowLegacy })) {
+    return media.type === "gif"
+      ? "Enter a valid HTTPS GIF image URL."
+      : "Choose a valid photo, video, HTTPS GIF image URL, or sticker.";
+  }
+  return null;
 };
 
-const cleanMedia = (media) =>
-  media ? { type: media.type, value: media.value } : null;
+const getMediaInput = (req, existing = null) => {
+  if (req.file) {
+    const details = getUploadDetails(req.file);
+    if (!details || (req.body.mediaType && req.body.mediaType !== details.type)) return false;
+    return {
+      type: details.type,
+      url: "https://upload-pending.invalid/media",
+      publicId: "upload-pending",
+      resourceType: details.resourceType,
+      file: req.file,
+      folder: "socialx/posts",
+    };
+  }
+
+  const media = parseMediaPayload(req.body.media);
+  if (media === false) return false;
+  if (media === undefined) return existing;
+  if (isSameLegacyMedia(media, existing)) return existing;
+  if (isSameCloudMedia(media, existing)) return existing;
+  if (media?.url) return false;
+  return media;
+};
+
+const uploadSubmittedMedia = async (media) => {
+  if (!media?.file) return media;
+  const uploaded = await uploadMediaBuffer(media.file.buffer, {
+    folder: media.folder,
+    resourceType: media.resourceType,
+  });
+  return { type: media.type, ...uploaded };
+};
+
+const reportMediaError = (res, error, fallbackMessage) =>
+  res.status(error.status || 500).json({
+    message: error.status === 503 ? error.message : fallbackMessage,
+  });
 
 // GET /api/posts - the main feed, newest posts first
 export const getFeed = async (req, res) => {
@@ -176,16 +203,23 @@ export const searchPosts = async (req, res) => {
 
 // POST /api/posts - create a new post
 export const createPost = async (req, res) => {
+  let uploadedAsset;
+  let postCreated = false;
   try {
-    const { text = "", media = null } = req.body;
+    const text = typeof req.body.text === "string" ? req.body.text : "";
+    const media = getMediaInput(req);
+    if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
     const validationError = validateContent(text, media, 500, "Post");
     if (validationError) return res.status(400).json({ message: validationError });
 
+    const storedMedia = await uploadSubmittedMedia(media);
+    uploadedAsset = media?.file ? storedMedia : null;
     const post = await Post.create({
       author: req.userId,
       text: text.trim(),
-      media: cleanMedia(media),
+      media: cleanMedia(storedMedia),
     });
+    postCreated = true;
     await post.populate("author", AUTHOR_FIELDS);
     void notifyFollowersOfPost({
       authorId: req.userId,
@@ -195,12 +229,15 @@ export const createPost = async (req, res) => {
 
     res.status(201).json({ post });
   } catch (error) {
-    res.status(500).json({ message: "Could not create your post." });
+    if (uploadedAsset && !postCreated) await deleteMediaAssets([uploadedAsset]);
+    reportMediaError(res, error, "Could not create your post.");
   }
 };
 
 // PATCH /api/posts/:id - only the post's author can edit it
 export const updatePost = async (req, res) => {
+  let uploadedAsset;
+  let postSaved = false;
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
@@ -208,16 +245,32 @@ export const updatePost = async (req, res) => {
       return res.status(403).json({ message: "You can only edit your own posts." });
     }
 
-    const { text = post.text, media = post.media } = req.body;
-    const validationError = validateContent(text, media, 500, "Post");
+    const text = typeof req.body.text === "string" ? req.body.text : post.text;
+    const media = getMediaInput(req, post.media);
+    if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
+    const validationError = validateContent(
+      text,
+      media,
+      500,
+      "Post",
+      isSameLegacyMedia(media, post.media)
+    );
     if (validationError) return res.status(400).json({ message: validationError });
 
+    const previousMedia = post.media;
+    const storedMedia = await uploadSubmittedMedia(media);
+    uploadedAsset = media?.file ? storedMedia : null;
     post.text = text.trim();
-    post.media = cleanMedia(media);
+    post.media = cleanMedia(storedMedia);
     await post.save();
+    postSaved = true;
+    if (previousMedia?.publicId && previousMedia.publicId !== post.media?.publicId) {
+      await deleteMediaAssets([previousMedia]);
+    }
     res.json({ post });
   } catch (error) {
-    res.status(500).json({ message: "Could not update the post." });
+    if (uploadedAsset && !postSaved) await deleteMediaAssets([uploadedAsset]);
+    reportMediaError(res, error, "Could not update the post.");
   }
 };
 
@@ -231,7 +284,9 @@ export const deletePost = async (req, res) => {
       return res.status(403).json({ message: "You can only delete your own posts." });
     }
 
+    const mediaToDelete = [post.media, ...post.comments.map((comment) => comment.media)];
     await post.deleteOne();
+    await deleteMediaAssets(mediaToDelete);
     res.json({ message: "Post deleted." });
   } catch (error) {
     res.status(500).json({ message: "Could not delete the post." });
@@ -271,16 +326,23 @@ export const toggleLike = async (req, res) => {
 
 // POST /api/posts/:id/comments - add a comment to a post
 export const addComment = async (req, res) => {
+  let uploadedAsset;
+  let commentSaved = false;
   try {
-    const { text = "", media = null } = req.body;
+    const text = typeof req.body.text === "string" ? req.body.text : "";
+    const media = getMediaInput(req);
+    if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
     const validationError = validateContent(text, media, 280, "Reply");
     if (validationError) return res.status(400).json({ message: validationError });
 
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
 
-    post.comments.push({ user: req.userId, text: text.trim(), media: cleanMedia(media) });
+    const storedMedia = await uploadSubmittedMedia(media);
+    uploadedAsset = media?.file ? storedMedia : null;
+    post.comments.push({ user: req.userId, text: text.trim(), media: cleanMedia(storedMedia) });
     await post.save();
+    commentSaved = true;
     await post.populate("comments.user", AUTHOR_FIELDS);
     if (post.author.toString() !== req.userId) {
       const actor = post.comments[post.comments.length - 1]?.user;
@@ -296,12 +358,15 @@ export const addComment = async (req, res) => {
 
     res.status(201).json({ comments: post.comments });
   } catch (error) {
-    res.status(500).json({ message: "Could not add your comment." });
+    if (uploadedAsset && !commentSaved) await deleteMediaAssets([uploadedAsset]);
+    reportMediaError(res, error, "Could not add your comment.");
   }
 };
 
 // PATCH /api/posts/:id/comments/:commentId - only the comment's author can edit it
 export const updateComment = async (req, res) => {
+  let uploadedAsset;
+  let commentSaved = false;
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
@@ -312,17 +377,33 @@ export const updateComment = async (req, res) => {
       return res.status(403).json({ message: "You can only edit your own replies." });
     }
 
-    const { text = comment.text, media = comment.media } = req.body;
-    const validationError = validateContent(text, media, 280, "Reply");
+    const text = typeof req.body.text === "string" ? req.body.text : comment.text;
+    const media = getMediaInput(req, comment.media);
+    if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
+    const validationError = validateContent(
+      text,
+      media,
+      280,
+      "Reply",
+      isSameLegacyMedia(media, comment.media)
+    );
     if (validationError) return res.status(400).json({ message: validationError });
 
+    const previousMedia = comment.media;
+    const storedMedia = await uploadSubmittedMedia(media);
+    uploadedAsset = media?.file ? storedMedia : null;
     comment.text = text.trim();
-    comment.media = cleanMedia(media);
+    comment.media = cleanMedia(storedMedia);
     await post.save();
+    commentSaved = true;
+    if (previousMedia?.publicId && previousMedia.publicId !== comment.media?.publicId) {
+      await deleteMediaAssets([previousMedia]);
+    }
     await post.populate("comments.user", AUTHOR_FIELDS);
     res.json({ comment: post.comments.id(req.params.commentId) });
   } catch (error) {
-    res.status(500).json({ message: "Could not update the reply." });
+    if (uploadedAsset && !commentSaved) await deleteMediaAssets([uploadedAsset]);
+    reportMediaError(res, error, "Could not update the reply.");
   }
 };
 
@@ -338,8 +419,10 @@ export const deleteComment = async (req, res) => {
       return res.status(403).json({ message: "You can only delete your own replies." });
     }
 
+    const mediaToDelete = comment.media;
     post.comments.pull(req.params.commentId);
     await post.save();
+    await deleteMediaAssets([mediaToDelete]);
     res.json({ message: "Reply deleted." });
   } catch (error) {
     res.status(500).json({ message: "Could not delete the reply." });

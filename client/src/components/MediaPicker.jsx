@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import api from "../api/axios.js";
-import { preparePhoto, prepareVideo } from "../utils/media.js";
+import { mediaUrl, prepareDocument, preparePhoto, prepareVideo } from "../utils/media.js";
 
 export const STICKERS = ["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"];
 
@@ -42,8 +42,18 @@ function VideoIcon() {
   );
 }
 
+function DocumentIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6M8 13h8m-8 4h8" />
+    </svg>
+  );
+}
+
 export function MediaAttachment({ media }) {
   if (!media) return null;
+  const src = mediaUrl(media);
 
   if (media.type === "sticker") {
     return (
@@ -57,7 +67,7 @@ export function MediaAttachment({ media }) {
     return (
       <div className="relative my-3 inline-block max-w-full">
         <img
-          src={media.value}
+          src={src}
           alt="GIF"
           loading="lazy"
           referrerPolicy="no-referrer"
@@ -71,18 +81,35 @@ export function MediaAttachment({ media }) {
     );
   }
 
+  if (media.type === "document") {
+    return (
+      <a
+        href={src}
+        target="_blank"
+        rel="noreferrer"
+        download={media.file?.name}
+        className="my-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-brand hover:bg-muted"
+      >
+        <DocumentIcon />
+        <span className="truncate">{media.file?.name || "Open PDF document"}</span>
+      </a>
+    );
+  }
+
   if (media.type === "photo") {
     return (
       <img
-        src={media.value}
+        src={src}
         alt="Photo attachment"
         className="my-3 max-h-64 max-w-full rounded-xl object-contain"
+        loading="lazy"
+        decoding="async"
       />
     );
   }
 
   if (media.type === "audio") {
-    return <audio controls preload="metadata" src={media.value} className="my-3 max-w-full" />;
+    return <audio controls preload="metadata" src={src} className="my-3 max-w-full" />;
   }
 
   if (media.type === "video") {
@@ -91,7 +118,7 @@ export function MediaAttachment({ media }) {
         controls
         playsInline
         preload="metadata"
-        src={media.value}
+        src={src}
         className="my-3 max-h-96 max-w-full rounded-xl bg-black"
       >
         Your browser does not support video playback.
@@ -102,10 +129,11 @@ export function MediaAttachment({ media }) {
   return null;
 }
 
-export default function MediaPicker({ media, onChange, showPhotoVideo = true }) {
+export default function MediaPicker({ media, onChange, showPhotoVideo = true, showDocuments = false }) {
   const inputId = useId();
   const photoInput = useRef(null);
   const videoInput = useRef(null);
+  const documentInput = useRef(null);
   const isGifOrSticker = media?.type === "gif" || media?.type === "sticker";
   const [open, setOpen] = useState(false);
   const [gifUrl, setGifUrl] = useState(media?.type === "gif" ? media.value : "");
@@ -116,6 +144,11 @@ export default function MediaPicker({ media, onChange, showPhotoVideo = true }) 
   const [gifs, setGifs] = useState([]);
   const [loadingGifs, setLoadingGifs] = useState(false);
   const [galleryError, setGalleryError] = useState("");
+
+  useEffect(() => {
+    if (!media?.previewUrl) return undefined;
+    return () => URL.revokeObjectURL(media.previewUrl);
+  }, [media?.previewUrl]);
 
   const loadGifs = async (query = "") => {
     setLoadingGifs(true);
@@ -216,7 +249,29 @@ export default function MediaPicker({ media, onChange, showPhotoVideo = true }) 
               className="sr-only"
               aria-label="Choose a video"
             />
-            {preparingMedia && <span role="status" className="text-xs text-subtext">Preparing attachment...</span>}
+            {preparingMedia && <span role="status" className="text-xs text-subtext">Preparing preview...</span>}
+          </>
+        )}
+        {showDocuments && (
+          <>
+            <button
+              type="button"
+              onClick={() => documentInput.current?.click()}
+              disabled={preparingMedia}
+              aria-label="Add PDF document"
+              title="Add PDF document"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-brand hover:bg-brand/10 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+            >
+              <DocumentIcon />
+            </button>
+            <input
+              ref={documentInput}
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={(event) => void handleMediaFile(event, prepareDocument)}
+              className="sr-only"
+              aria-label="Choose a PDF document"
+            />
           </>
         )}
         {media && (showPhotoVideo || isGifOrSticker) && (

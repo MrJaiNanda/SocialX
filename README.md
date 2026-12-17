@@ -45,15 +45,22 @@ npm run dev              # starts on http://localhost:5000
 - `PORT` — defaults to 5000
 - `CLIENT_URL` — the frontend's URL, for CORS (defaults to http://localhost:5173)
 - `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` — Cloudinary credentials used for profile photos, post/reply media, and chat attachments
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP provider settings used to email password-reset codes
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — Web Push application-server keys and contact subject for PWA notifications
 
-Photos, short videos, and voice notes are stored as bounded data URLs in MongoDB.
-Photos are resized to roughly 1.2 MB, videos are limited to 3 MB per file, and
-voice-note payloads are limited to 2 MB.
+Photos, videos, voice notes, and PDF chat attachments are uploaded to Cloudinary;
+MongoDB stores their URL and Cloudinary public ID. Older Base64 media remains
+readable, but new file attachments are uploaded as multipart form data. Images
+are served with Cloudinary's automatic format and quality transformations.
+Photos are limited to 8 MB, videos to 3 MB, voice notes to 2 MB, and PDF
+attachments to 10 MB.
 
 Set `GIPHY_API_KEY` in `server/.env` for local development and in the backend
 service's environment variables when deployed. The key stays on the server.
+Set the three Cloudinary variables in `server/.env` for local development and
+in the deployed backend environment before enabling uploads. The Cloudinary
+secret must never be exposed in frontend environment variables.
 Configure the SMTP variables locally and on the deployed backend to enable
 password resets. Reset codes expire after 10 minutes, can only be used once,
 allow five attempts, and can be requested once per minute per account.

@@ -7,14 +7,19 @@ import {
   searchUsers,
   requestEmailVerification,
   confirmEmailVerification,
+  updateProfilePhoto,
+  removeProfilePhoto,
 } from "../controllers/userController.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
+import { uploadMedia } from "../middleware/upload.js";
 
 const router = express.Router();
 
 router.get("/search", requireAuth, searchUsers);
 router.post("/me/verification/email/request", requireAuth, requestEmailVerification);
 router.post("/me/verification/email/confirm", requireAuth, confirmEmailVerification);
+router.post("/me/photo", requireAuth, uploadMedia, updateProfilePhoto);
+router.delete("/me/photo", requireAuth, removeProfilePhoto);
 router.get("/:username", optionalAuth, getUserProfile);
 router.post("/:username/follow", requireAuth, followUser);
 router.delete("/:username/follow", requireAuth, unfollowUser);

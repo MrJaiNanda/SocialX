@@ -3,6 +3,8 @@ import nodemailer from "nodemailer";
 import User from "../models/User.js";
 import Post from "../models/Post.js";
 import { notifyUser } from "../services/pushNotifications.js";
+import { getUploadDetails } from "../middleware/upload.js";
+import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
 
 const VERIFICATION_LIFETIME_MS = 10 * 60 * 1000;
 const VERIFICATION_COOLDOWN_MS = 60 * 1000;
@@ -244,16 +246,7 @@ export const updateProfile = async (req, res) => {
     }
 
     if (Object.hasOwn(req.body, "profilePhoto")) {
-      const { profilePhoto } = req.body;
-      if (
-        profilePhoto !== null &&
-        (typeof profilePhoto !== "string" ||
-          profilePhoto.length > 2_000_000 ||
-          !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(profilePhoto))
-      ) {
-        return res.status(400).json({ message: "Choose a valid image under 1.5 MB." });
-      }
-      updates.profilePhoto = profilePhoto;
+      return res.status(400).json({ message: "Upload profile photos using the profile photo endpoint." });
     }
 
     if (Object.hasOwn(req.body, "interests")) {
@@ -301,6 +294,74 @@ export const updateProfile = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: "Could not update your profile." });
+  }
+};
+
+export const updateProfilePhoto = async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: "Choose an image to upload." });
+  const details = getUploadDetails(req.file);
+  if (!details || details.type !== "photo") {
+    return res.status(400).json({ message: "Choose a supported image smaller than 8 MB." });
+  }
+
+  let uploaded;
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    uploaded = await uploadMediaBuffer(req.file.buffer, {
+      folder: "socialx/avatars",
+      resourceType: details.resourceType,
+    });
+    const previousPhoto = user.profilePhoto;
+    user.profilePhoto = { ...uploaded };
+    await user.save();
+    await deleteMediaAssets([previousPhoto]);
+
+    res.json({
+      user: {
+        id: user._id,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        email: user.email,
+        bio: user.bio,
+        avatarColor: user.avatarColor,
+        profilePhoto: user.profilePhoto,
+        interests: user.interests || [],
+        emailVerified: Boolean(user.emailVerified),
+      },
+    });
+  } catch (error) {
+    if (uploaded) await deleteMediaAssets([uploaded]);
+    res.status(error.status || 500).json({
+      message: error.status === 503 ? error.message : "Could not upload your profile photo.",
+    });
+  }
+};
+
+export const removeProfilePhoto = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+    const previousPhoto = user.profilePhoto;
+    user.profilePhoto = null;
+    await user.save();
+    await deleteMediaAssets([previousPhoto]);
+    res.json({
+      user: {
+        id: user._id,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        email: user.email,
+        bio: user.bio,
+        avatarColor: user.avatarColor,
+        profilePhoto: null,
+        interests: user.interests || [],
+        emailVerified: Boolean(user.emailVerified),
+      },
+    });
+  } catch {
+    res.status(500).json({ message: "Could not remove your profile photo." });
   }
 };
 

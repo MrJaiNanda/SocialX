@@ -4,10 +4,13 @@ const mediaSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["gif", "sticker", "photo", "audio", "video"],
+      enum: ["gif", "sticker", "photo", "audio", "video", "document"],
       required: true,
     },
-    value: { type: String, required: true, maxlength: 4200000 },
+    value: { type: String, maxlength: 4200000 },
+    url: { type: String, maxlength: 4096 },
+    publicId: { type: String, maxlength: 512 },
+    resourceType: { type: String, enum: ["image", "video", "raw"] },
   },
   { _id: false }
 );

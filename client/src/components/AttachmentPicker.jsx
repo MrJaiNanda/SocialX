@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { preparePhoto, prepareVideo, readAsDataUrl } from "../utils/media.js";
+import { prepareAudio, preparePhoto, prepareVideo } from "../utils/media.js";
 
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_RECORDING_MS = 30_000;
@@ -69,6 +69,11 @@ export default function AttachmentPicker({ media, onChange }) {
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [savingVideo, setSavingVideo] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!media?.previewUrl) return undefined;
+    return () => URL.revokeObjectURL(media.previewUrl);
+  }, [media?.previewUrl]);
 
   useEffect(() => () => {
     if (stopTimer.current) clearTimeout(stopTimer.current);
@@ -158,8 +163,7 @@ export default function AttachmentPicker({ media, onChange }) {
           return;
         }
         try {
-          const value = await readAsDataUrl(audio);
-          onChange({ type: "audio", value });
+          onChange(prepareAudio(audio));
         } catch (err) {
           setError(err.message || "Could not prepare the voice note.");
         }

@@ -1,6 +1,6 @@
-// Since this simple version doesn't support image uploads,
-// every user is shown as a circle with their first initial,
-// colored with the accent color assigned to them at signup.
+import { mediaUrl } from "../utils/media.js";
+
+// Fall back to the signup accent and initial when no profile image is set.
 export default function Avatar({ username, color, profilePhoto, size = "md" }) {
   const sizeClasses = {
     sm: "w-8 h-8 text-sm",
@@ -9,6 +9,7 @@ export default function Avatar({ username, color, profilePhoto, size = "md" }) {
   };
 
   const initial = username ? username.charAt(0).toUpperCase() : "?";
+  const photoUrl = typeof profilePhoto === "string" ? profilePhoto : mediaUrl(profilePhoto);
 
   return (
     <div
@@ -16,8 +17,8 @@ export default function Avatar({ username, color, profilePhoto, size = "md" }) {
       style={{ backgroundColor: color || "#2D5BFF" }}
       aria-hidden="true"
     >
-      {profilePhoto ? (
-        <img src={profilePhoto} alt="" className="w-full h-full object-cover" />
+      {photoUrl ? (
+        <img src={photoUrl} alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
       ) : (
         initial
       )}

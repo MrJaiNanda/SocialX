@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import AttachmentPicker from "./AttachmentPicker.jsx";
+import { createMediaFormData } from "../utils/media.js";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -28,10 +29,13 @@ export default function PostCard({ post, onPostDeleted }) {
   const [commentText, setCommentText] = useState("");
   const [commentMedia, setCommentMedia] = useState(null);
   const [newCommentError, setNewCommentError] = useState("");
+  const [sendingComment, setSendingComment] = useState(false);
+  const [commentUploadProgress, setCommentUploadProgress] = useState(0);
   const [editingPost, setEditingPost] = useState(false);
   const [postDraft, setPostDraft] = useState(post.text);
   const [postDraftMedia, setPostDraftMedia] = useState(post.media || null);
   const [savingPost, setSavingPost] = useState(false);
+  const [postUploadProgress, setPostUploadProgress] = useState(0);
   const [postError, setPostError] = useState("");
   const [editingCommentId, setEditingCommentId] = useState(null);
   const [commentDraft, setCommentDraft] = useState("");
@@ -85,10 +89,15 @@ export default function PostCard({ post, onPostDeleted }) {
     setSavingPost(true);
     setPostError("");
     try {
-      const res = await api.patch(`/posts/${post._id}`, {
-        text: postDraft,
-        media: postDraftMedia,
-      });
+      const res = await api.patch(
+        `/posts/${post._id}`,
+        createMediaFormData(postDraft, postDraftMedia, { preserveLegacyMedia: true }),
+        {
+          onUploadProgress: ({ loaded, total }) => {
+            if (total) setPostUploadProgress(Math.round((loaded / total) * 100));
+          },
+        }
+      );
       setPostText(res.data.post.text);
       setPostMedia(res.data.post.media || null);
       setEditingPost(false);
@@ -96,6 +105,7 @@ export default function PostCard({ post, onPostDeleted }) {
       setPostError(err.response?.data?.message || "Could not update this post.");
     } finally {
       setSavingPost(false);
+      setPostUploadProgress(0);
     }
   };
 
@@ -108,7 +118,12 @@ export default function PostCard({ post, onPostDeleted }) {
     try {
       const res = await api.patch(
         `/posts/${post._id}/comments/${commentId}`,
-        { text: commentDraft, media: commentDraftMedia }
+        createMediaFormData(commentDraft, commentDraftMedia, { preserveLegacyMedia: true }),
+        {
+          onUploadProgress: ({ loaded, total }) => {
+            if (total) setCommentUploadProgress(Math.round((loaded / total) * 100));
+          },
+        }
       );
       setComments((prev) =>
         prev.map((comment) => comment._id === commentId ? res.data.comment : comment)
@@ -120,6 +135,7 @@ export default function PostCard({ post, onPostDeleted }) {
       setCommentError(err.response?.data?.message || "Could not update this reply.");
     } finally {
       setSavingComment(false);
+      setCommentUploadProgress(0);
     }
   };
 
@@ -159,16 +175,25 @@ export default function PostCard({ post, onPostDeleted }) {
     e.preventDefault();
     if (!commentText.trim() && !commentMedia) return;
     setNewCommentError("");
+    setSendingComment(true);
     try {
-      const res = await api.post(`/posts/${post._id}/comments`, {
-        text: commentText,
-        media: commentMedia,
-      });
+      const res = await api.post(
+        `/posts/${post._id}/comments`,
+        createMediaFormData(commentText, commentMedia),
+        {
+          onUploadProgress: ({ loaded, total }) => {
+            if (total) setCommentUploadProgress(Math.round((loaded / total) * 100));
+          },
+        }
+      );
       setComments(res.data.comments);
       setCommentText("");
       setCommentMedia(null);
     } catch (err) {
       setNewCommentError(err.response?.data?.message || "Could not send this reply. Please try again.");
+    } finally {
+      setSendingComment(false);
+      setCommentUploadProgress(0);
     }
   };
 
@@ -258,7 +283,7 @@ export default function PostCard({ post, onPostDeleted }) {
                   disabled={(!postDraft.trim() && !postDraftMedia) || savingPost}
                   className="text-sm font-semibold text-brand disabled:opacity-40"
                 >
-                  {savingPost ? "Saving..." : "Save"}
+                  {savingPost ? postUploadProgress ? `Uploading ${postUploadProgress}%` : "Saving..." : "Save"}
                 </button>
               </div>
             </form>
@@ -280,7 +305,10 @@ export default function PostCard({ post, onPostDeleted }) {
               {likes.length > 0 ? likes.length : "Like"}
             </button>
             <button
-              onClick={() => setShowComments((s) => !s)}
+              onClick={() => setShowComments((current) => {
+                if (current) setCommentMedia(null);
+                return !current;
+              })}
               className="flex items-center gap-1.5 font-medium text-subtext hover:text-brand transition-colors"
             >
               💬 {comments.length > 0 ? comments.length : "Comment"}
@@ -326,7 +354,9 @@ export default function PostCard({ post, onPostDeleted }) {
                             disabled={(!commentDraft.trim() && !commentDraftMedia) || savingComment}
                             className="text-xs font-semibold text-brand disabled:opacity-40"
                           >
-                            {savingComment ? "Saving..." : "Save"}
+                            {savingComment
+                              ? commentUploadProgress ? `Uploading ${commentUploadProgress}%` : "Saving..."
+                              : "Save"}
                           </button>
                         </div>
                       </form>
@@ -393,10 +423,12 @@ export default function PostCard({ post, onPostDeleted }) {
                     />
                     <button
                       type="submit"
-                      disabled={!commentText.trim() && !commentMedia}
+                      disabled={sendingComment || (!commentText.trim() && !commentMedia)}
                       className="text-sm font-semibold text-brand disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      Send
+                      {sendingComment
+                        ? commentUploadProgress ? `Uploading ${commentUploadProgress}%` : "Sending..."
+                        : "Send"}
                     </button>
                   </div>
                   <MediaPicker media={commentMedia} onChange={setCommentMedia} />

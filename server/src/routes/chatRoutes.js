@@ -1,11 +1,18 @@
 import express from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { getConversations, getConversation, sendMessage } from "../controllers/chatController.js";
+import {
+  getConversations,
+  getConversation,
+  sendMessage,
+  deleteMessage,
+} from "../controllers/chatController.js";
+import { uploadMedia } from "../middleware/upload.js";
 
 const router = express.Router();
 
 router.get("/conversations", requireAuth, getConversations);
 router.get("/:username", requireAuth, getConversation);
-router.post("/:username/messages", requireAuth, sendMessage);
+router.post("/:username/messages", requireAuth, uploadMedia, sendMessage);
+router.delete("/:username/messages/:messageId", requireAuth, deleteMessage);
 
 export default router;

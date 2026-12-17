@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "../components/Avatar.jsx";
 import PostCard from "../components/PostCard.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
+import { preparePhoto } from "../utils/media.js";
 
 export default function Profile() {
   const { username } = useParams();
@@ -20,11 +21,18 @@ export default function Profile() {
   const [savingBio, setSavingBio] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoUploadProgress, setPhotoUploadProgress] = useState(0);
   const [savingFollow, setSavingFollow] = useState(false);
   const [followError, setFollowError] = useState("");
 
   const isOwnProfile =
     user && user.username?.toLowerCase() === username?.toLowerCase();
+
+  useEffect(() => {
+    if (!photoPreview) return undefined;
+    return () => URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
 
   useEffect(() => {
     setError("");
@@ -66,36 +74,32 @@ export default function Profile() {
     if (!file) return;
 
     setPhotoError("");
-    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
-      setPhotoError("Choose an image file smaller than 8 MB.");
+    let preparedPhoto;
+    try {
+      preparedPhoto = preparePhoto(file);
+    } catch (validationError) {
+      setPhotoError(validationError.message);
       return;
     }
 
+    setPhotoPreview(preparedPhoto.previewUrl);
     setSavingPhoto(true);
     try {
-      const bitmap = await createImageBitmap(file);
-      const maxDimension = 512;
-      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Could not process this image.");
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close();
-
-      const profilePhoto = canvas.toDataURL("image/jpeg", 0.85);
-      if (profilePhoto.length > 2_000_000) {
-        throw new Error("This image could not be reduced enough. Try another photo.");
-      }
-
-      const res = await api.patch("/users/me", { profilePhoto });
+      const formData = new FormData();
+      formData.append("file", preparedPhoto.file, file.name);
+      const res = await api.post("/users/me/photo", formData, {
+        onUploadProgress: ({ loaded, total }) => {
+          if (total) setPhotoUploadProgress(Math.round((loaded / total) * 100));
+        },
+      });
       setUser(res.data.user);
       setProfile((prev) => ({ ...prev, profilePhoto: res.data.user.profilePhoto }));
+      setPhotoPreview("");
     } catch (err) {
       setPhotoError(err.response?.data?.message || err.message || "Could not update your photo.");
     } finally {
       setSavingPhoto(false);
+      setPhotoUploadProgress(0);
     }
   };
 
@@ -103,9 +107,10 @@ export default function Profile() {
     setPhotoError("");
     setSavingPhoto(true);
     try {
-      const res = await api.patch("/users/me", { profilePhoto: null });
+      const res = await api.delete("/users/me/photo");
       setUser(res.data.user);
       setProfile((prev) => ({ ...prev, profilePhoto: null }));
+      setPhotoPreview("");
     } catch (err) {
       setPhotoError(err.response?.data?.message || "Could not remove your photo.");
     } finally {
@@ -139,7 +144,7 @@ export default function Profile() {
     <div className="max-w-2xl mx-auto px-4 py-6">
       <div className="bg-surface border border-border rounded-2xl p-5 mb-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <Avatar username={profile.username} color={profile.avatarColor} profilePhoto={profile.profilePhoto} size="lg" />
+          <Avatar username={profile.username} color={profile.avatarColor} profilePhoto={photoPreview || profile.profilePhoto} size="lg" />
           <div className="min-w-0 flex-1">
             <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-ink">
               <span>{profile.displayName || profile.username}</span>
@@ -161,7 +166,9 @@ export default function Profile() {
             {isOwnProfile && (
               <div className="flex items-center gap-3 mt-2">
                 <label className="text-sm font-medium text-brand hover:underline cursor-pointer">
-                  {savingPhoto ? "Saving..." : profile.profilePhoto ? "Change photo" : "Add profile photo"}
+                  {savingPhoto
+                    ? photoUploadProgress ? `Uploading ${photoUploadProgress}%` : "Uploading..."
+                    : profile.profilePhoto ? "Change photo" : "Add profile photo"}
                   <input
                     type="file"
                     accept="image/*"

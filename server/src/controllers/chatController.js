@@ -2,6 +2,9 @@ import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
 import { notifyUser } from "../services/pushNotifications.js";
+import { getUploadDetails } from "../middleware/upload.js";
+import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
+import { cleanMedia, isValidMedia, parseMediaPayload } from "../services/mediaPayload.js";
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -16,23 +19,7 @@ export const usersMutuallyFollow = (viewer, target) => {
 
 export const validateMedia = (media) => {
   if (media === null || media === undefined) return null;
-  if (typeof media !== "object" || Array.isArray(media)) return false;
-  if (!["gif", "sticker", "photo", "audio", "video"].includes(media.type)) return false;
-  if (typeof media.value !== "string" || !media.value || media.value.length > 4200000) return false;
-
-  if (media.type === "gif") {
-    try {
-      const url = new URL(media.value);
-      if (url.protocol !== "https:") return false;
-    } catch {
-      return false;
-    }
-  }
-  if (media.type === "sticker" && media.value.length > 16) return false;
-  if (media.type === "photo" && !/^data:image\/(?:jpeg|png|webp);base64,/i.test(media.value)) return false;
-  if (media.type === "audio" && !/^data:audio\/(?:webm|ogg|mp4|mpeg);base64,/i.test(media.value)) return false;
-  if (media.type === "video" && !/^data:video\/(?:mp4|webm|quicktime);base64,/i.test(media.value)) return false;
-  return media;
+  return isValidMedia(media, { allowLegacy: true }) ? media : false;
 };
 
 const getMutualTarget = async (viewerId, username) => {
@@ -127,10 +114,33 @@ export const getConversation = async (req, res) => {
 };
 
 export const sendMessage = async (req, res) => {
+  let uploadedAsset;
+  let messageCreated = false;
   try {
     const text = typeof req.body.text === "string" ? req.body.text.trim().slice(0, 2000) : "";
-    const media = validateMedia(req.body.media);
+    let media = parseMediaPayload(req.body.media);
     if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
+    if (req.file) {
+      const details = getUploadDetails(req.file);
+      if (!details || (req.body.mediaType && req.body.mediaType !== details.type)) {
+        return res.status(400).json({ message: "This attachment is not valid." });
+      }
+      media = {
+        type: details.type,
+        url: "https://upload-pending.invalid/media",
+        publicId: "upload-pending",
+        resourceType: details.resourceType,
+        file: req.file,
+      };
+    }
+    media = validateMedia(media);
+    if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
+    if (media?.url && !media.file) {
+      return res.status(400).json({ message: "Upload attachments using the file picker." });
+    }
+    if (media?.value?.startsWith("data:")) {
+      return res.status(400).json({ message: "Please upload attachments as files instead of embedded data." });
+    }
     if (!text && !media) return res.status(400).json({ message: "Enter a message or add an attachment." });
 
     const { viewer, target, mutual } = await getMutualTarget(req.userId, req.params.username);
@@ -146,13 +156,24 @@ export const sendMessage = async (req, res) => {
       });
     }
 
+    let storedMedia = media;
+    if (media?.file) {
+      const uploaded = await uploadMediaBuffer(media.file.buffer, {
+        folder: "socialx/chat",
+        resourceType: media.resourceType,
+      });
+      storedMedia = { type: media.type, ...uploaded };
+      uploadedAsset = storedMedia;
+    }
+
     const message = await Message.create({
       conversation: conversation._id,
       sender: viewer._id,
       text,
-      media,
+      media: cleanMedia(storedMedia),
       readBy: [viewer._id],
     });
+    messageCreated = true;
     const preview = text || (media?.type === "gif" ? "Sent a GIF" : media?.type === "audio" ? "Sent a voice note" : `Sent a ${media?.type || "message"}`);
     conversation.lastMessage = preview;
     conversation.lastMessageAt = message.createdAt;
@@ -173,6 +194,45 @@ export const sendMessage = async (req, res) => {
 
     res.status(201).json({ message: populated });
   } catch (error) {
-    res.status(500).json({ message: "Could not send this message." });
+    if (uploadedAsset && !messageCreated) await deleteMediaAssets([uploadedAsset]);
+    res.status(error.status || 500).json({
+      message: error.status === 503 ? error.message : "Could not send this message.",
+    });
+  }
+};
+
+export const deleteMessage = async (req, res) => {
+  try {
+    const { target } = await getMutualTarget(req.userId, req.params.username);
+    if (!target) return res.status(404).json({ message: "User not found." });
+    const conversation = await Conversation.findOne({
+      participants: { $all: [req.userId, target._id], $size: 2 },
+    });
+    if (!conversation) return res.status(404).json({ message: "Conversation not found." });
+    const message = await Message.findOne({
+      _id: req.params.messageId,
+      conversation: conversation._id,
+      sender: req.userId,
+    });
+    if (!message) return res.status(404).json({ message: "Message not found." });
+
+    const media = message.media;
+    const wasLastMessage = conversation.lastMessageAt?.getTime() === message.createdAt.getTime();
+    await message.deleteOne();
+    await deleteMediaAssets([media]);
+    if (wasLastMessage) {
+      const latestMessage = await Message.findOne({ conversation: conversation._id })
+        .sort({ createdAt: -1 })
+        .select("text media createdAt");
+      conversation.lastMessage = latestMessage?.text ||
+        (latestMessage?.media?.type === "gif" ? "Sent a GIF" :
+          latestMessage?.media?.type === "audio" ? "Sent a voice note" :
+            latestMessage?.media ? `Sent a ${latestMessage.media.type}` : "");
+      conversation.lastMessageAt = latestMessage?.createdAt || null;
+      await conversation.save();
+    }
+    res.json({ message: "Message deleted." });
+  } catch {
+    res.status(500).json({ message: "Could not delete this message." });
   }
 };
