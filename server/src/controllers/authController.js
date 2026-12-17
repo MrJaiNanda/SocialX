@@ -101,6 +101,16 @@ const validateSignupDetails = ({ name, username, email, password }) => {
 
 const makeSignupOtp = () => randomInt(100000, 1000000).toString();
 
+export const getSignupOtpRetryAfterSeconds = (pending, now) => {
+  if (pending.otpExpiresAt <= now) return 0;
+  return Math.max(
+    0,
+    Math.ceil(
+      (SIGNUP_OTP_COOLDOWN_MS - (now.getTime() - pending.lastSentAt.getTime())) / 1000
+    )
+  );
+};
+
 const sendPendingSignupOtp = async (pending, otp, now) => {
   pending.otpSalt = randomBytes(16).toString("hex");
   pending.otpHash = hashSignupOtp(otp, pending.otpSalt);
@@ -114,6 +124,8 @@ const sendPendingSignupOtp = async (pending, otp, now) => {
     if (!sent) throw new Error("SMTP is not configured for production.");
   } catch (error) {
     pending.otpExpiresAt = now;
+    pending.lastSentAt = new Date(0);
+    if (pending.resendCount > 0) pending.resendCount -= 1;
     await pending.save();
     console.error("Could not send signup verification email:", error.message);
     return false;
@@ -154,12 +166,11 @@ export const requestSignupOtp = async (req, res) => {
     }
 
     if (pendingConflict) {
-      if (now.getTime() - pendingConflict.lastSentAt.getTime() < SIGNUP_OTP_COOLDOWN_MS) {
+      const retryAfterSeconds = getSignupOtpRetryAfterSeconds(pendingConflict, now);
+      if (retryAfterSeconds > 0) {
         return res.status(429).json({
           message: "Please wait before requesting another verification code.",
-          retryAfterSeconds: Math.ceil(
-            (SIGNUP_OTP_COOLDOWN_MS - (now.getTime() - pendingConflict.lastSentAt.getTime())) / 1000
-          ),
+          retryAfterSeconds,
         });
       }
       if (pendingConflict.resendCount >= SIGNUP_OTP_MAX_RESENDS) {
@@ -213,11 +224,11 @@ export const resendSignupOtp = async (req, res) => {
       return res.status(404).json({ message: "Signup details expired. Please start again." });
     }
     const now = new Date();
-    const waitMs = SIGNUP_OTP_COOLDOWN_MS - (now.getTime() - pending.lastSentAt.getTime());
-    if (waitMs > 0) {
+    const retryAfterSeconds = getSignupOtpRetryAfterSeconds(pending, now);
+    if (retryAfterSeconds > 0) {
       return res.status(429).json({
         message: "Please wait before requesting another verification code.",
-        retryAfterSeconds: Math.ceil(waitMs / 1000),
+        retryAfterSeconds,
       });
     }
     if (pending.resendCount >= SIGNUP_OTP_MAX_RESENDS) {

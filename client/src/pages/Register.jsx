@@ -30,6 +30,15 @@ export default function Register() {
     return () => window.clearInterval(timer);
   }, [secondsUntilResend]);
 
+  useEffect(() => {
+    if (
+      secondsUntilResend === 0 &&
+      error === "Please wait before requesting another verification code."
+    ) {
+      setError("");
+    }
+  }, [secondsUntilResend, error]);
+
   const handleRequestCode = async (event) => {
     event.preventDefault();
     setError("");
@@ -220,10 +229,14 @@ export default function Register() {
             {error && <p role="alert" className="text-sm text-accent">{error}</p>}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || secondsUntilResend > 0}
               className="w-full rounded-lg bg-brand py-2.5 font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
             >
-              {submitting ? "Sending code..." : "Send Verification Code"}
+              {submitting
+                ? "Sending code..."
+                : secondsUntilResend > 0
+                  ? `Try again in ${secondsUntilResend}s`
+                  : "Send Verification Code"}
             </button>
           </form>
         ) : (

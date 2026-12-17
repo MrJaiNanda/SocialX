@@ -9,6 +9,7 @@ import Conversation from "../src/models/Conversation.js";
 import User from "../src/models/User.js";
 import { extractHashtags, extractMentionedUsernames } from "../src/services/postText.js";
 import { usersMutuallyFollow } from "../src/controllers/chatController.js";
+import { getSignupOtpRetryAfterSeconds } from "../src/controllers/authController.js";
 
 test("post text extraction normalizes unique hashtags and usernames", () => {
   assert.deepEqual(extractHashtags("Try #React, #react and #東京_2026"), [
@@ -110,6 +111,17 @@ test("pending signup records hold only OTP hashes and expire by TTL", async () =
   assert.ok(PendingSignup.schema.indexes().some(([index, options]) =>
     index.expiresAt === 1 && options.expireAfterSeconds === 0
   ));
+});
+
+test("signup OTP cooldown applies only while a code remains valid", () => {
+  const now = new Date();
+  const pendingSignup = {
+    lastSentAt: new Date(now.getTime() - 15_000),
+    otpExpiresAt: new Date(now.getTime() + 9 * 60 * 1000),
+  };
+  assert.equal(getSignupOtpRetryAfterSeconds(pendingSignup, now), 45);
+  pendingSignup.otpExpiresAt = new Date(now.getTime() - 1);
+  assert.equal(getSignupOtpRetryAfterSeconds(pendingSignup, now), 0);
 });
 
 test("verified signup and notifications support activity read state", async () => {

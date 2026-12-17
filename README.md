@@ -46,7 +46,7 @@ npm run dev              # starts on http://localhost:5000
 - `CLIENT_URL` — the frontend's URL, for CORS (defaults to http://localhost:5173)
 - `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` — Cloudinary credentials used for profile photos, post/reply media, and chat attachments
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP provider settings used to email password-reset codes
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP settings for signup verification and password-reset emails. For Gmail, use `smtp.gmail.com:587`, `SMTP_SECURE=false`, and an App Password as `SMTP_PASS`.
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — Web Push application-server keys and contact subject for PWA notifications
 
 Photos, videos, voice notes, and PDF chat attachments are uploaded to Cloudinary;
