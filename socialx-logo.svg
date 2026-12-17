@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" fill="none">
+  <defs>
+    
+    <filter id="card-shadow" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#0F172A" flood-opacity="0.14" />
+    </filter>
+
+    
+    <linearGradient id="tr-base" x1="505" y1="435" x2="715" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#193ECE" />
+      <stop offset="48%" stop-color="#0377C8" />
+      <stop offset="100%" stop-color="#00AEEB" />
+    </linearGradient>
+    <linearGradient id="tr-facet" x1="600" y1="465" x2="745" y2="265" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0094DF" />
+      <stop offset="55%" stop-color="#00B9F1" />
+      <stop offset="100%" stop-color="#00D7F9" />
+    </linearGradient>
+
+    <linearGradient id="bl-base" x1="495" y1="565" x2="270" y2="730" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D44D2" />
+      <stop offset="55%" stop-color="#2567F0" />
+      <stop offset="100%" stop-color="#2D78F9" />
+    </linearGradient>
+    <linearGradient id="bl-facet" x1="255" y1="735" x2="405" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#183AC9" />
+      <stop offset="60%" stop-color="#1F4CE0" />
+      <stop offset="100%" stop-color="#2462ED" />
+    </linearGradient>
+
+    
+    <linearGradient id="s-main-blue" x1="255" y1="265" x2="620" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A3CCB" />
+      <stop offset="35%" stop-color="#276BF4" />
+      <stop offset="68%" stop-color="#1E52E2" />
+      <stop offset="100%" stop-color="#066AD2" />
+    </linearGradient>
+    <linearGradient id="tl-dark-facet" x1="252" y1="263" x2="410" y2="495" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#183AC9" />
+      <stop offset="65%" stop-color="#204CE0" />
+      <stop offset="100%" stop-color="#1C46D6" />
+    </linearGradient>
+    <linearGradient id="s-cyan-ribbon" x1="440" y1="415" x2="735" y2="730" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0273C8" />
+      <stop offset="38%" stop-color="#0288D8" />
+      <stop offset="72%" stop-color="#03A3E5" />
+      <stop offset="100%" stop-color="#00C4F2" />
+    </linearGradient>
+    <linearGradient id="br-cyan-facet" x1="595" y1="535" x2="748" y2="736" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B0EA" />
+      <stop offset="55%" stop-color="#00C9F4" />
+      <stop offset="100%" stop-color="#00DCF9" />
+    </linearGradient>
+    <linearGradient id="br-inner-blue" x1="505" y1="575" x2="640" y2="736" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B46D4" />
+      <stop offset="45%" stop-color="#0471C6" />
+      <stop offset="100%" stop-color="#0281CE" />
+    </linearGradient>
+
+    
+    <clipPath id="clip-top-right">
+      <path d="M500 396 L560 308 C578 282 598 263 632 263 L748 263 L591 484 L548 454 L495 436 Z" />
+    </clipPath>
+
+    <clipPath id="clip-bottom-left">
+      <path d="M500 604 L440 692 C422 718 402 736 368 736 L252 736 L408 517 L452 546 L505 564 Z" />
+    </clipPath>
+
+    <clipPath id="clip-s-ribbon">
+      <path d="M252 263 L368 263 C402 263 422 282 440 308 L498 402 L502 448 C538 464 570 486 608 530 C642 570 688 642 748 736 L632 736 C598 736 578 718 560 692 L502 598 L498 552 C462 536 430 514 392 470 C358 430 312 358 252 263 Z" />
+    </clipPath>
+
+    
+    <mask id="sx-node-cutouts">
+      <rect x="0" y="0" width="1000" height="1000" fill="#FFFFFF" />
+
+      
+      <path d="M422 374 C450 430 486 446 512 446 C540 446 566 422 588 379" stroke="#000000" stroke-width="25" stroke-linecap="round" fill="none" />
+      <path d="M432 388 C460 436 492 448 534 462 C562 472 586 492 618 518" stroke="#000000" stroke-width="24" stroke-linecap="round" fill="none" />
+      <circle cx="422" cy="374" r="22.5" fill="#000000" />
+      <circle cx="588" cy="379" r="22.5" fill="#000000" />
+
+      
+      <path d="M412 622 C434 578 460 554 488 554 C514 554 550 570 577 626" stroke="#000000" stroke-width="25" stroke-linecap="round" fill="none" />
+      <path d="M568 612 C540 564 508 552 466 538 C438 528 414 508 382 482" stroke="#000000" stroke-width="24" stroke-linecap="round" fill="none" />
+      <circle cx="412" cy="622" r="22.5" fill="#000000" />
+      <circle cx="577" cy="626" r="22.5" fill="#000000" />
+    </mask>
+  </defs>
+
+  
+  <rect x="135" y="126" width="730" height="748" rx="150" fill="#FFFFFF" filter="url(#card-shadow)" />
+
+  
+  <g mask="url(#sx-node-cutouts)">
+    
+    <g clip-path="url(#clip-top-right)">
+      <rect x="490" y="255" width="265" height="240" fill="url(#tr-base)" />
+      <path d="M748 263 C660 288 616 340 591 484 L748 263 Z" fill="url(#tr-facet)" />
+    </g>
+
+    
+    <g clip-path="url(#clip-bottom-left)">
+      <rect x="245" y="510" width="265" height="235" fill="url(#bl-base)" />
+      <path d="M252 736 C340 710 384 660 408 517 L252 736 Z" fill="url(#bl-facet)" />
+    </g>
+
+    
+    <g clip-path="url(#clip-s-ribbon)">
+      <rect x="245" y="255" width="510" height="490" fill="url(#s-main-blue)" />
+
+      
+      <path d="M252 263 C346 290 392 346 418 468 L418 530 L252 263 Z" fill="url(#tl-dark-facet)" />
+
+      
+      <path d="M480 545 C525 560 572 604 635 736 L555 736 L485 600 Z" fill="url(#br-inner-blue)" />
+
+      
+      <path d="M428 408 C472 442 528 460 595 516 C648 560 694 645 748 736 L662 736 C606 668 584 606 544 548 C508 498 460 478 428 408 Z" fill="url(#s-cyan-ribbon)" />
+
+      
+      <path d="M602 520 C606 620 638 690 748 736 L748 736 Z" fill="url(#br-cyan-facet)" />
+    </g>
+  </g>
+</svg>
