@@ -6,6 +6,7 @@ import Avatar from "../components/Avatar.jsx";
 import PostCard from "../components/PostCard.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
 import ReportModal from "../components/ReportModal.jsx";
+import MessageUserButton from "../components/MessageUserButton.jsx";
 import { preparePhoto } from "../utils/media.js";
 
 export default function Profile() {
@@ -288,15 +289,7 @@ export default function Profile() {
                   {savingFollow ? "Saving..." : profile.isFollowing ? "Following" : "Follow"}
                 </button>
                 {profile.canMessage && (
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent("socialx-chat-toggle", {
-                      detail: { username: profile.username },
-                    }))}
-                    className="min-h-10 rounded-full border border-brand px-5 text-sm font-semibold text-brand hover:bg-brand-light"
-                  >
-                    Message
-                  </button>
+                  <MessageUserButton userId={profile._id} username={profile.username} />
                 )}
               </div>
             )}

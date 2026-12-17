@@ -1,12 +1,18 @@
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
+import api from "../api/axios.js";
+import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "./Avatar.jsx";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
+  const { socket, connected } = useSocket();
   const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
   const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(0);
   const mobileNavLinkClass = ({ isActive }) =>
     `flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-colors ${
       isActive ? "text-brand" : "text-subtext hover:text-brand"
@@ -16,6 +22,53 @@ export default function Navbar() {
     await logout();
     navigate("/login");
   };
+
+  const refreshUnreadCount = useCallback(async () => {
+    try {
+      const { data } = await api.get("/notifications", {
+        params: { page: 1, limit: 1, type: "all" },
+      });
+      setUnreadCount(data.unreadCount);
+    } catch (error) {
+      console.error(
+        "Could not load notification badge count:",
+        error.response?.data?.message || error.message
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      return undefined;
+    }
+    void refreshUnreadCount();
+    const handleNotification = () => void refreshUnreadCount();
+    const handleNotificationRead = () => void refreshUnreadCount();
+    const handleReadAll = () => void refreshUnreadCount();
+    const handleCountChange = (event) => {
+      if (Number.isInteger(event.detail?.unreadCount)) {
+        setUnreadCount(event.detail.unreadCount);
+      }
+    };
+    socket?.on("notification:new", handleNotification);
+    socket?.on("notification:read", handleNotificationRead);
+    window.addEventListener("socialx-notifications-read", handleReadAll);
+    window.addEventListener("socialx-notifications-count", handleCountChange);
+    if (location.pathname === "/notifications") void refreshUnreadCount();
+    const fallbackInterval = connected
+      ? null
+      : window.setInterval(() => void refreshUnreadCount(), 30_000);
+    return () => {
+      if (fallbackInterval) window.clearInterval(fallbackInterval);
+      socket?.off("notification:new", handleNotification);
+      socket?.off("notification:read", handleNotificationRead);
+      window.removeEventListener("socialx-notifications-read", handleReadAll);
+      window.removeEventListener("socialx-notifications-count", handleCountChange);
+    };
+  }, [user, socket, connected, location.pathname, refreshUnreadCount]);
+
+  const unreadBadge = unreadCount > 99 ? "99+" : unreadCount;
 
   return (
     <>
@@ -57,6 +110,24 @@ export default function Navbar() {
                   <circle cx="11" cy="11" r="7" />
                   <path d="m20 20-4-4" />
                 </svg>
+              </Link>
+              <Link
+                to="/notifications"
+                aria-label={`Notifications${unreadCount ? `, ${unreadBadge} unread` : ""}`}
+                title="Notifications"
+                className={`relative inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-muted hover:text-brand ${
+                  location.pathname === "/notifications" ? "text-brand" : "text-subtext"
+                }`}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                  <path d="M10 21h4" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
+                    {unreadBadge}
+                  </span>
+                )}
               </Link>
               <button
                 type="button"
@@ -130,6 +201,24 @@ export default function Navbar() {
                 <path d="M5 21a7 7 0 0 1 14 0" />
               </svg>
               <span>Profile</span>
+            </NavLink>
+            <NavLink
+              to="/notifications"
+              className={mobileNavLinkClass}
+              aria-label={`Notifications${unreadCount ? `, ${unreadBadge} unread` : ""}`}
+            >
+              <span className="relative">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                  <path d="M10 21h4" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="absolute -right-2 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
+                    {unreadBadge}
+                  </span>
+                )}
+              </span>
+              <span>Activity</span>
             </NavLink>
             <button
               type="button"

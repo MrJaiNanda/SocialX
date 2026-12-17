@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import api from "../api/axios.js";
 import { useSocket } from "../context/SocketContext.jsx";
 
@@ -129,6 +130,12 @@ export default function InAppNotifications() {
           </button>
         </div>
       ))}
+      <Link
+        to="/notifications"
+        className="self-end rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-brand shadow-lg hover:bg-muted"
+      >
+        View all notifications
+      </Link>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { requireAuth } from "../middleware/auth.js";
 import {
   getConversations,
   getConversation,
+  openConversationWithUser,
   sendMessage,
   deleteMessage,
 } from "../controllers/chatController.js";
@@ -11,6 +12,7 @@ import { uploadMedia } from "../middleware/upload.js";
 const router = express.Router();
 
 router.get("/conversations", requireAuth, getConversations);
+router.post("/with/:userId", requireAuth, openConversationWithUser);
 router.get("/:username", requireAuth, getConversation);
 router.post("/:username/messages", requireAuth, uploadMedia, sendMessage);
 router.delete("/:username/messages/:messageId", requireAuth, deleteMessage);

@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import Notification from "../src/models/Notification.js";
+import PendingSignup from "../src/models/PendingSignup.js";
 import Post from "../src/models/Post.js";
 import Report from "../src/models/Report.js";
+import Conversation from "../src/models/Conversation.js";
 import User from "../src/models/User.js";
 import { extractHashtags, extractMentionedUsernames } from "../src/services/postText.js";
 import { usersMutuallyFollow } from "../src/controllers/chatController.js";
@@ -89,4 +91,73 @@ test("blocked users cannot pass the mutual-follow chat check", () => {
     blockedUsers: [],
   };
   assert.equal(usersMutuallyFollow(viewer, target), false);
+});
+
+test("pending signup records hold only OTP hashes and expire by TTL", async () => {
+  const pendingSignup = new PendingSignup({
+    name: "SocialX User",
+    username: "socialx_user",
+    email: "socialx-user@example.invalid",
+    passwordHash: "bcrypt-hash",
+    otpSalt: "random-salt",
+    otpHash: "sha256-hash",
+    otpExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    lastSentAt: new Date(),
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+  });
+  await pendingSignup.validate();
+  assert.equal(pendingSignup.otp, undefined);
+  assert.ok(PendingSignup.schema.indexes().some(([index, options]) =>
+    index.expiresAt === 1 && options.expireAfterSeconds === 0
+  ));
+});
+
+test("verified signup and notifications support activity read state", async () => {
+  const author = new mongoose.Types.ObjectId();
+  const recipient = new mongoose.Types.ObjectId();
+  const user = new User({
+    username: "verified-user",
+    email: "verified-user@example.invalid",
+    password: "already-hashed",
+    isEmailVerified: true,
+    emailVerified: true,
+  });
+  const likeNotification = new Notification({
+    recipient,
+    actor: author,
+    title: "New like",
+    body: "A user liked your post.",
+    url: "#/",
+    tag: "like-post-user",
+    type: "like",
+    post: new mongoose.Types.ObjectId(),
+  });
+  const commentNotification = new Notification({
+    recipient,
+    actor: author,
+    title: "New comment",
+    body: "A user commented on your post.",
+    url: "#/",
+    tag: "comment-post-user",
+    type: "comment",
+    readAt: new Date(),
+  });
+  const conversation = new Conversation({
+    participants: [author, recipient],
+  });
+
+  await Promise.all([
+    user.validate(),
+    likeNotification.validate(),
+    commentNotification.validate(),
+    conversation.validate(),
+  ]);
+  assert.equal(user.isEmailVerified, true);
+  assert.equal(likeNotification.readAt, null);
+  assert.ok(likeNotification.post);
+  assert.equal(commentNotification.type, "comment");
+  assert.equal(conversation.participantKey, [author, recipient].map(String).sort().join(":"));
+  assert.ok(Conversation.schema.indexes().some(([index, options]) =>
+    index.participantKey === 1 && options.unique
+  ));
 });

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
@@ -28,19 +29,61 @@ export const validateMedia = (media) => {
   return isValidMedia(media, { allowLegacy: true }) ? media : false;
 };
 
-const getMutualTarget = async (viewerId, username) => {
+const getChatTarget = async (viewerId, username) => {
   const [viewer, target] = await Promise.all([
     User.findById(viewerId).select("username following blockedUsers"),
     User.findOne({ username: new RegExp(`^${escapeRegex(username)}$`, "i") }).select(
       "username displayName avatarColor profilePhoto following blockedUsers"
     ),
   ]);
-  if (!viewer || !target) return { viewer, target: null, mutual: false };
-  return { viewer, target, mutual: usersMutuallyFollow(viewer, target) };
+  if (!viewer || !target) return { viewer, target: null, blocked: false };
+  return {
+    viewer,
+    target,
+    blocked: await usersAreBlocked(viewer._id, target._id),
+  };
 };
 
 const orderedParticipantIds = (first, second) =>
   [first._id, second._id].sort((a, b) => a.toString().localeCompare(b.toString()));
+
+const getOrCreateConversation = async (participants) => {
+  const participantKey = participants.map((id) => id.toString()).sort().join(":");
+  const pairQuery = { participantKey };
+  let conversation = await Conversation.findOne(pairQuery);
+  if (conversation) return conversation;
+
+  const participantsQuery = { participants: { $all: participants, $size: 2 } };
+  conversation = await Conversation.findOne(participantsQuery);
+  if (conversation) {
+    if (conversation.participantKey !== participantKey) {
+      try {
+        await Conversation.updateOne(
+          { _id: conversation._id, participantKey: { $exists: false } },
+          { $set: { participantKey } }
+        );
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        const canonical = await Conversation.findOne(pairQuery);
+        if (canonical) return canonical;
+        throw error;
+      }
+      conversation.participantKey = participantKey;
+    }
+    return conversation;
+  }
+
+  try {
+    return await Conversation.create({ participants, participantKey });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const canonical = await Conversation.findOne(pairQuery);
+    if (canonical) return canonical;
+    const existing = await Conversation.findOne(participantsQuery);
+    if (existing) return existing;
+    throw error;
+  }
+};
 
 export const getConversations = async (req, res) => {
   try {
@@ -90,22 +133,14 @@ export const getConversations = async (req, res) => {
 
 export const getConversation = async (req, res) => {
   try {
-    const { viewer, target, mutual } = await getMutualTarget(req.userId, req.params.username);
+    const { viewer, target, blocked } = await getChatTarget(req.userId, req.params.username);
     if (!target) return res.status(404).json({ message: "User not found." });
-    if (!mutual) {
-      return res.status(403).json({
-        message: "You can chat only when both users follow each other and neither account is blocked.",
-      });
+    if (viewer._id.equals(target._id)) {
+      return res.status(400).json({ message: "You cannot message yourself." });
     }
+    if (blocked) return res.status(403).json({ message: "Messaging is unavailable for this account." });
 
-    let conversation = await Conversation.findOne({
-      participants: { $all: [viewer._id, target._id], $size: 2 },
-    });
-    if (!conversation) {
-      conversation = await Conversation.create({
-        participants: orderedParticipantIds(viewer, target),
-      });
-    }
+    const conversation = await getOrCreateConversation(orderedParticipantIds(viewer, target));
 
     const unreadMessageIds = await Message.find({
       conversation: conversation._id,
@@ -149,6 +184,49 @@ export const getConversation = async (req, res) => {
   }
 };
 
+export const openConversationWithUser = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.userId)) {
+    return res.status(400).json({ message: "Invalid user ID." });
+  }
+  if (req.params.userId === req.userId) {
+    return res.status(400).json({ message: "You cannot message yourself." });
+  }
+
+  try {
+    const [viewer, target] = await Promise.all([
+      User.findById(req.userId).select("username"),
+      User.findById(req.params.userId).select(
+        "username displayName avatarColor profilePhoto emailVerified"
+      ),
+    ]);
+    if (!viewer || !target) return res.status(404).json({ message: "User not found." });
+    if (await usersAreBlocked(viewer._id, target._id)) {
+      return res.status(403).json({ message: "Messaging is unavailable for this account." });
+    }
+
+    const conversation = await getOrCreateConversation(orderedParticipantIds(viewer, target));
+
+    res.json({
+      conversation: {
+        _id: conversation._id,
+        peer: {
+          _id: target._id,
+          name: target.displayName || target.username,
+          username: target.username,
+          displayName: target.displayName || target.username,
+          avatar: target.profilePhoto,
+          avatarColor: target.avatarColor,
+          profilePhoto: target.profilePhoto,
+          emailVerified: Boolean(target.emailVerified),
+        },
+      },
+    });
+  } catch (error) {
+    console.error("Could not open conversation:", error.message);
+    res.status(500).json({ message: "Could not open this conversation." });
+  }
+};
+
 export const sendMessage = async (req, res) => {
   let uploadedAsset;
   let messageCreated = false;
@@ -179,22 +257,14 @@ export const sendMessage = async (req, res) => {
     }
     if (!text && !media) return res.status(400).json({ message: "Enter a message or add an attachment." });
 
-    const { viewer, target, mutual } = await getMutualTarget(req.userId, req.params.username);
+    const { viewer, target, blocked } = await getChatTarget(req.userId, req.params.username);
     if (!target) return res.status(404).json({ message: "User not found." });
-    if (!mutual) {
-      return res.status(403).json({
-        message: "You can chat only when both users follow each other and neither account is blocked.",
-      });
+    if (viewer._id.equals(target._id)) {
+      return res.status(400).json({ message: "You cannot message yourself." });
     }
+    if (blocked) return res.status(403).json({ message: "Messaging is unavailable for this account." });
 
-    let conversation = await Conversation.findOne({
-      participants: { $all: [viewer._id, target._id], $size: 2 },
-    });
-    if (!conversation) {
-      conversation = await Conversation.create({
-        participants: orderedParticipantIds(viewer, target),
-      });
-    }
+    const conversation = await getOrCreateConversation(orderedParticipantIds(viewer, target));
 
     let storedMedia = media;
     if (media?.file) {
@@ -248,8 +318,9 @@ export const sendMessage = async (req, res) => {
 
 export const deleteMessage = async (req, res) => {
   try {
-    const { target } = await getMutualTarget(req.userId, req.params.username);
+    const { target, blocked } = await getChatTarget(req.userId, req.params.username);
     if (!target) return res.status(404).json({ message: "User not found." });
+    if (blocked) return res.status(403).json({ message: "Messaging is unavailable for this account." });
     const conversation = await Conversation.findOne({
       participants: { $all: [req.userId, target._id], $size: 2 },
     });

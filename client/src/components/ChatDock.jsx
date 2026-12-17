@@ -79,6 +79,7 @@ export default function ChatDock() {
       setMinimized(false);
       if (event?.detail?.username) {
         setSelectedUsername(event.detail.username);
+        setConversationId(event.detail.conversationId || "");
         void loadChat(event.detail.username);
       }
     };
@@ -301,8 +302,8 @@ export default function ChatDock() {
         </button>
       )}
       {open && (
-        <aside aria-label="Messages" className={`fixed bottom-0 right-0 z-[55] overflow-hidden border border-border bg-surface shadow-2xl sm:bottom-5 sm:right-5 sm:h-[min(620px,calc(100vh-6rem))] sm:w-[760px] sm:rounded-2xl ${
-          minimized ? "h-14 w-full sm:w-80" : "h-[min(760px,calc(100vh-4rem))] w-full sm:flex"
+        <aside aria-label="Messages" className={`fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-0 z-[55] overflow-hidden border border-border bg-surface shadow-2xl sm:bottom-5 sm:right-5 sm:h-[min(620px,calc(100vh-6rem))] sm:w-[760px] sm:rounded-2xl ${
+          minimized ? "h-14 w-full sm:w-80" : "h-[min(760px,calc(100dvh-9rem))] w-full sm:flex"
         }`}>
           {minimized ? (
             <button type="button" onClick={() => setMinimized(false)} className="flex h-14 w-full items-center gap-3 px-4 text-left">

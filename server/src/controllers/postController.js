@@ -179,6 +179,7 @@ const notifyPostMentions = (post, mentionedUsers, actorId, previousMentionIds = 
       notifyUser({
         userId: mentionedUser._id,
         actorId,
+        postId: post._id,
         title: "You were mentioned",
         body: `${post.author?.username || "Someone"} mentioned you in a post.`,
         url: `#/profile/${encodeURIComponent(post.author?.username || "")}`,
@@ -459,10 +460,12 @@ export const toggleLike = async (req, res) => {
       void notifyUser({
         userId: post.author,
         actorId: req.userId,
+        postId: post._id,
         title: "New like",
         body: `${actor?.username || "Someone"} liked your post.`,
         url: "#/",
         tag: `like-${post._id}-${req.userId}`,
+        inAppType: "like",
       }).catch((error) => console.error("Could not notify post author:", error.message));
     }
     res.json({ likes: post.likes });
@@ -501,11 +504,12 @@ export const addComment = async (req, res) => {
       void notifyUser({
         userId: post.author,
         actorId: req.userId,
+        postId: post._id,
         title: "New reply",
         body: `${actor?.username || "Someone"} replied to your post.`,
         url: "#/",
         tag: `reply-${post._id}-${post.comments[post.comments.length - 1]?._id}`,
-        inAppType: "reply",
+        inAppType: "comment",
       }).catch((error) => console.error("Could not notify post author:", error.message));
     }
 

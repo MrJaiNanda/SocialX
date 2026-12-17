@@ -13,6 +13,7 @@ import InAppNotifications from "./components/InAppNotifications.jsx";
 import ChatDock from "./components/ChatDock.jsx";
 import NetworkStatusBanner from "./components/NetworkStatusBanner.jsx";
 import PwaUpdateToast from "./components/PwaUpdateToast.jsx";
+import Notifications from "./pages/Notifications.jsx";
 
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
@@ -69,6 +70,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Search />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <Notifications />
             </ProtectedRoute>
           }
         />

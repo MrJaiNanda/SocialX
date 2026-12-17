@@ -42,12 +42,19 @@ export function AuthProvider({ children }) {
     return res.data.user;
   };
 
-  const register = async (username, email, password) => {
-    const res = await api.post("/auth/register", { username, email, password });
+  const requestSignupOtp = async (details) =>
+    api.post("/auth/register/request-otp", details);
+
+  const resendSignupOtp = async (email) =>
+    api.post("/auth/register/resend-otp", { email });
+
+  const verifySignupOtp = async (email, otp) => {
+    const res = await api.post("/auth/register/verify-otp", { email, otp });
     localStorage.setItem("socialx_token", res.data.token);
     resetAuthFailureGuard();
     setSessionNotice("");
     setUser(res.data.user);
+    return res.data.user;
   };
 
   const logout = async () => {
@@ -84,7 +91,9 @@ export function AuthProvider({ children }) {
         sessionNotice,
         dismissSessionNotice: () => setSessionNotice(""),
         login,
-        register,
+        requestSignupOtp,
+        resendSignupOtp,
+        verifySignupOtp,
         logout,
       }}
     >

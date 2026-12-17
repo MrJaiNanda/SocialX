@@ -81,7 +81,16 @@ export const notifyFollowersOfPost = async ({ authorId, authorName, postId }) =>
   );
 };
 
-export const notifyUser = async ({ userId, actorId, title, body, url, tag, inAppType }) => {
+export const notifyUser = async ({
+  userId,
+  actorId,
+  postId,
+  title,
+  body,
+  url,
+  tag,
+  inAppType,
+}) => {
   if (!userId) return;
   if (actorId) {
     const [recipient, actor] = await Promise.all([
@@ -106,6 +115,7 @@ export const notifyUser = async ({ userId, actorId, title, body, url, tag, inApp
     const notification = await Notification.create({
       recipient: userId,
       actor: actorId || null,
+      post: postId || null,
       title,
       body,
       url,
@@ -119,6 +129,7 @@ export const notifyUser = async ({ userId, actorId, title, body, url, tag, inApp
       url: notification.url,
       tag: notification.tag,
       type: notification.type,
+      post: notification.post,
       createdAt: notification.createdAt,
     });
   }

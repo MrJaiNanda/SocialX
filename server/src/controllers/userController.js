@@ -147,17 +147,15 @@ export const getUserProfile = async (req, res) => {
     const isFollowing = Boolean(
       viewer?.following.some((id) => id.toString() === user._id.toString())
     );
-    const isMutualForMessaging =
-      Boolean(viewer) &&
-      isFollowing &&
-      user.following.some((id) => id.toString() === viewer._id.toString()) &&
-      !viewerHasBlockedUser;
+    const canMessage = Boolean(viewer && !viewerHasBlockedUser);
 
     res.json({
       user: {
         _id: user._id,
+        name: user.displayName || user.username,
         username: user.username,
         displayName: user.displayName || user.username,
+        avatar: user.profilePhoto,
         emailVerified: Boolean(user.emailVerified),
         bio: user.bio,
         avatarColor: user.avatarColor,
@@ -169,7 +167,7 @@ export const getUserProfile = async (req, res) => {
         isFollowing,
         isBlocked: Boolean(viewer?.blockedUsers.some((id) => id.toString() === user._id.toString())),
         isMuted: Boolean(viewer?.mutedUsers.some((id) => id.toString() === user._id.toString())),
-        canMessage: isMutualForMessaging,
+        canMessage,
       },
       posts: postsWithBookmarkState,
     });

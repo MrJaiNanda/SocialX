@@ -1,8 +1,9 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { createHmac, randomInt, timingSafeEqual } from "crypto";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import nodemailer from "nodemailer";
 import User from "../models/User.js";
+import PendingSignup from "../models/PendingSignup.js";
 
 // Color Described here
 // assign to new users for their avatar initial.
@@ -15,6 +16,11 @@ const createToken = (userId) => {
 const RESET_OTP_LIFETIME_MS = 10 * 60 * 1000;
 const RESET_OTP_COOLDOWN_MS = 60 * 1000;
 const RESET_OTP_MAX_ATTEMPTS = 5;
+const SIGNUP_OTP_LIFETIME_MS = 10 * 60 * 1000;
+const SIGNUP_OTP_COOLDOWN_MS = 60 * 1000;
+const SIGNUP_OTP_MAX_ATTEMPTS = 5;
+const SIGNUP_OTP_MAX_RESENDS = 5;
+const PENDING_SIGNUP_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 const hashResetOtp = (otp) =>
   createHmac("sha256", process.env.JWT_SECRET).update(otp).digest("hex");
@@ -47,56 +53,263 @@ const toPublicUser = (user) => ({
   profilePhoto: user.profilePhoto,
   interests: user.interests || [],
   emailVerified: Boolean(user.emailVerified),
+  isEmailVerified: Boolean(user.isEmailVerified || user.emailVerified),
 });
 
-export const register = async (req, res) => {
+const hashSignupOtp = (otp, salt) =>
+  createHash("sha256").update(salt).update(otp).digest("hex");
+
+const sendSignupOtp = async (email, otp) => {
+  const mailer = createMailer();
+  if (!mailer) {
+    if (process.env.NODE_ENV === "production") return false;
+    console.info(`SocialX signup verification code for ${email}: ${otp}`);
+    return true;
+  }
+  await mailer.sendMail({
+    from: process.env.SMTP_FROM,
+    to: email,
+    subject: "Verify your SocialX account",
+    text: `Your SocialX verification code is ${otp}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+  });
+  return true;
+};
+
+const normalizeSignupDetails = (body) => ({
+  name: typeof body.name === "string" ? body.name.trim() : "",
+  username: typeof body.username === "string" ? body.username.trim().toLowerCase() : "",
+  email: typeof body.email === "string" ? body.email.trim().toLowerCase() : "",
+  password: typeof body.password === "string" ? body.password : "",
+});
+
+const validateSignupDetails = ({ name, username, email, password }) => {
+  if (!name || !username || !email || !password) {
+    return "Name, username, email, and password are all required.";
+  }
+  if (name.length > 50) return "Name must be 50 characters or fewer.";
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    return "Username must be 3–20 characters and use only letters, numbers, or underscores.";
+  }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return "Enter a valid email address.";
+  }
+  if (password.length < 6 || password.length > 128) {
+    return "Password must be between 6 and 128 characters.";
+  }
+  return null;
+};
+
+const makeSignupOtp = () => randomInt(100000, 1000000).toString();
+
+const sendPendingSignupOtp = async (pending, otp, now) => {
+  pending.otpSalt = randomBytes(16).toString("hex");
+  pending.otpHash = hashSignupOtp(otp, pending.otpSalt);
+  pending.otpExpiresAt = new Date(now.getTime() + SIGNUP_OTP_LIFETIME_MS);
+  pending.lastSentAt = now;
+  pending.attempts = 0;
+  pending.expiresAt = new Date(now.getTime() + PENDING_SIGNUP_LIFETIME_MS);
+  await pending.save();
   try {
-    const username = typeof req.body.username === "string" ? req.body.username.trim().toLowerCase() : "";
-    const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    const { password } = req.body;
+    const sent = await sendSignupOtp(pending.email, otp);
+    if (!sent) throw new Error("SMTP is not configured for production.");
+  } catch (error) {
+    pending.otpExpiresAt = now;
+    await pending.save();
+    console.error("Could not send signup verification email:", error.message);
+    return false;
+  }
+  return true;
+};
 
-    if (!username || !email || typeof password !== "string" || !password) {
-      return res.status(400).json({ message: "Username, email, and password are all required." });
-    }
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-      return res.status(400).json({
-        message: "Username must be 3–20 characters and use only letters, numbers, or underscores.",
-      });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters." });
-    }
+export const requestSignupOtp = async (req, res) => {
+  try {
+    const details = normalizeSignupDetails(req.body);
+    const validationError = validateSignupDetails(details);
+    if (validationError) return res.status(400).json({ message: validationError });
 
-    const existingUser = await User.findOne({
+    const existingUser = await User.exists({
       $or: [
-        { email },
-        { username: { $regex: `^${username}$`, $options: "i" } },
+        { email: details.email },
+        { username: details.username },
       ],
     });
     if (existingUser) {
       return res.status(409).json({ message: "That username or email is already taken." });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const avatarColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
-
-    const user = await User.create({
-      username,
-      displayName: username,
-      email,
-      password: hashedPassword,
-      avatarColor,
+    const now = new Date();
+    await PendingSignup.deleteMany({
+      expiresAt: { $lte: now },
+      $or: [{ email: details.email }, { username: details.username }],
     });
+    const pendingConflict = await PendingSignup.findOne({
+      expiresAt: { $gt: now },
+      $or: [{ email: details.email }, { username: details.username }],
+    });
+    if (
+      pendingConflict &&
+      (pendingConflict.email !== details.email || pendingConflict.username !== details.username)
+    ) {
+      return res.status(409).json({ message: "That username or email is already being used for signup." });
+    }
 
-    const token = createToken(user._id);
-    res.status(201).json({ token, user: toPublicUser(user) });
+    if (pendingConflict) {
+      if (now.getTime() - pendingConflict.lastSentAt.getTime() < SIGNUP_OTP_COOLDOWN_MS) {
+        return res.status(429).json({
+          message: "Please wait before requesting another verification code.",
+          retryAfterSeconds: Math.ceil(
+            (SIGNUP_OTP_COOLDOWN_MS - (now.getTime() - pendingConflict.lastSentAt.getTime())) / 1000
+          ),
+        });
+      }
+      if (pendingConflict.resendCount >= SIGNUP_OTP_MAX_RESENDS) {
+        return res.status(429).json({ message: "You have reached the maximum number of code resends." });
+      }
+      pendingConflict.resendCount += 1;
+    }
+
+    const otp = makeSignupOtp();
+    const pending = pendingConflict || new PendingSignup({
+      name: details.name,
+      username: details.username,
+      email: details.email,
+      passwordHash: await bcrypt.hash(details.password, 10),
+      otpSalt: "pending",
+      otpHash: "pending",
+      otpExpiresAt: new Date(now.getTime() + SIGNUP_OTP_LIFETIME_MS),
+      lastSentAt: now,
+      expiresAt: new Date(now.getTime() + PENDING_SIGNUP_LIFETIME_MS),
+    });
+    if (pendingConflict) {
+      pending.name = details.name;
+      pending.passwordHash = await bcrypt.hash(details.password, 10);
+    }
+    if (!(await sendPendingSignupOtp(pending, otp, now))) {
+      return res.status(502).json({ message: "Could not send the verification email. Please try again later." });
+    }
+    res.status(202).json({
+      message: "A verification code has been sent to your email.",
+      expiresInSeconds: SIGNUP_OTP_LIFETIME_MS / 1000,
+      resendAfterSeconds: SIGNUP_OTP_COOLDOWN_MS / 1000,
+    });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: "That username or email is already taken." });
     }
-    res.status(500).json({ message: "Something went wrong while creating your account." });
+    console.error("Could not request signup verification:", error.message);
+    res.status(500).json({ message: "Could not start signup verification. Please try again." });
   }
 };
+
+export const resendSignupOtp = async (req, res) => {
+  const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: "Enter a valid email address." });
+  }
+
+  try {
+    const pending = await PendingSignup.findOne({ email });
+    if (!pending || pending.expiresAt <= new Date()) {
+      return res.status(404).json({ message: "Signup details expired. Please start again." });
+    }
+    const now = new Date();
+    const waitMs = SIGNUP_OTP_COOLDOWN_MS - (now.getTime() - pending.lastSentAt.getTime());
+    if (waitMs > 0) {
+      return res.status(429).json({
+        message: "Please wait before requesting another verification code.",
+        retryAfterSeconds: Math.ceil(waitMs / 1000),
+      });
+    }
+    if (pending.resendCount >= SIGNUP_OTP_MAX_RESENDS) {
+      return res.status(429).json({ message: "You have reached the maximum number of code resends." });
+    }
+
+    const otp = makeSignupOtp();
+    pending.resendCount += 1;
+    if (!(await sendPendingSignupOtp(pending, otp, now))) {
+      return res.status(502).json({ message: "Could not send the verification email. Please try again later." });
+    }
+    res.json({
+      message: "A new verification code has been sent.",
+      expiresInSeconds: SIGNUP_OTP_LIFETIME_MS / 1000,
+      resendAfterSeconds: SIGNUP_OTP_COOLDOWN_MS / 1000,
+      resendsRemaining: SIGNUP_OTP_MAX_RESENDS - pending.resendCount,
+    });
+  } catch (error) {
+    console.error("Could not resend signup verification:", error.message);
+    res.status(500).json({ message: "Could not resend the verification code." });
+  }
+};
+
+export const verifySignupOtp = async (req, res) => {
+  const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const otp = typeof req.body.otp === "string" ? req.body.otp.trim() : "";
+  if (!email || !/^\d{6}$/.test(otp)) {
+    return res.status(400).json({ message: "Enter a valid email and six-digit verification code." });
+  }
+
+  try {
+    const pending = await PendingSignup.findOneAndUpdate(
+      {
+        email,
+        expiresAt: { $gt: new Date() },
+        otpExpiresAt: { $gt: new Date() },
+        attempts: { $lt: SIGNUP_OTP_MAX_ATTEMPTS },
+        otpHash: { $ne: "" },
+      },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    );
+    if (!pending) {
+      const current = await PendingSignup.findOne({ email }).select("attempts expiresAt otpExpiresAt");
+      if (current?.attempts >= SIGNUP_OTP_MAX_ATTEMPTS) {
+        return res.status(429).json({
+          message: "Too many incorrect codes. Start signup again.",
+          attemptsRemaining: 0,
+        });
+      }
+      return res.status(400).json({ message: "The code is invalid or expired. Request a new code." });
+    }
+
+    const suppliedHash = Buffer.from(hashSignupOtp(otp, pending.otpSalt), "hex");
+    const savedHash = Buffer.from(pending.otpHash, "hex");
+    const matches = suppliedHash.length === savedHash.length &&
+      timingSafeEqual(suppliedHash, savedHash);
+    if (!matches) {
+      const attemptsRemaining = Math.max(0, SIGNUP_OTP_MAX_ATTEMPTS - pending.attempts);
+      return res.status(attemptsRemaining ? 400 : 429).json({
+        message: attemptsRemaining
+          ? "The code is incorrect."
+          : "Too many incorrect codes. Start signup again.",
+        attemptsRemaining,
+      });
+    }
+
+    const user = await User.create({
+      username: pending.username,
+      displayName: pending.name,
+      email: pending.email,
+      password: pending.passwordHash,
+      avatarColor: AVATAR_COLORS[randomInt(0, AVATAR_COLORS.length)],
+      emailVerified: true,
+      isEmailVerified: true,
+    });
+    await PendingSignup.deleteOne({ _id: pending._id });
+
+    res.status(201).json({ token: createToken(user._id), user: toPublicUser(user) });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: "That username or email is already taken. Please start signup again." });
+    }
+    console.error("Could not verify signup code:", error.message);
+    res.status(500).json({ message: "Could not verify the code. Please try again." });
+  }
+};
+
+export const blockDirectRegistration = (req, res) =>
+  res.status(410).json({
+    message: "Direct registration is disabled. Use /api/auth/register/request-otp and /api/auth/register/verify-otp.",
+  });
 
 export const login = async (req, res) => {
   try {
