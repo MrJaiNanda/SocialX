@@ -9,7 +9,10 @@ import Conversation from "../src/models/Conversation.js";
 import User from "../src/models/User.js";
 import { extractHashtags, extractMentionedUsernames } from "../src/services/postText.js";
 import { usersMutuallyFollow } from "../src/controllers/chatController.js";
-import { getSignupOtpRetryAfterSeconds } from "../src/controllers/authController.js";
+import {
+  getSignupOtpRetryAfterSeconds,
+  sendSignupOtp,
+} from "../src/controllers/authController.js";
 
 test("post text extraction normalizes unique hashtags and usernames", () => {
   assert.deepEqual(extractHashtags("Try #React, #react and #東京_2026"), [
@@ -122,6 +125,42 @@ test("signup OTP cooldown applies only while a code remains valid", () => {
   assert.equal(getSignupOtpRetryAfterSeconds(pendingSignup, now), 45);
   pendingSignup.otpExpiresAt = new Date(now.getTime() - 1);
   assert.equal(getSignupOtpRetryAfterSeconds(pendingSignup, now), 0);
+});
+
+test("signup OTP delivery uses the Resend HTTPS API when configured", async () => {
+  const previousApiKey = process.env.RESEND_API_KEY;
+  const previousEmailFrom = process.env.EMAIL_FROM;
+  const previousSmtpFrom = process.env.SMTP_FROM;
+  const previousFetch = globalThis.fetch;
+  let request;
+
+  process.env.RESEND_API_KEY = "test-resend-key";
+  process.env.EMAIL_FROM = "SocialX <noreply@example.invalid>";
+  delete process.env.SMTP_FROM;
+  globalThis.fetch = async (url, options) => {
+    request = { url, options };
+    return { ok: true, status: 200 };
+  };
+
+  try {
+    assert.equal(await sendSignupOtp("user@example.invalid", "123456"), true);
+    assert.equal(request.url, "https://api.resend.com/emails");
+    assert.equal(request.options.headers.Authorization, "Bearer test-resend-key");
+    assert.deepEqual(JSON.parse(request.options.body), {
+      from: "SocialX <noreply@example.invalid>",
+      to: ["user@example.invalid"],
+      subject: "Verify your SocialX account",
+      text: "Your SocialX verification code is 123456. It expires in 10 minutes. If you did not request this, you can ignore this email.",
+    });
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousApiKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousApiKey;
+    if (previousEmailFrom === undefined) delete process.env.EMAIL_FROM;
+    else process.env.EMAIL_FROM = previousEmailFrom;
+    if (previousSmtpFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousSmtpFrom;
+  }
 });
 
 test("verified signup and notifications support activity read state", async () => {

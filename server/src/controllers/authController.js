@@ -59,7 +59,34 @@ const toPublicUser = (user) => ({
 const hashSignupOtp = (otp, salt) =>
   createHash("sha256").update(salt).update(otp).digest("hex");
 
-const sendSignupOtp = async (email, otp) => {
+export const sendSignupOtp = async (email, otp) => {
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM || process.env.SMTP_FROM;
+  if (resendApiKey) {
+    if (!from) throw new Error("EMAIL_FROM or SMTP_FROM must be configured for Resend.");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: "Verify your SocialX account",
+        text: `Your SocialX verification code is ${otp}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(
+        `Resend rejected the verification email (${response.status}): ${result.message || "check the Resend API key and sender domain."}`
+      );
+    }
+    return true;
+  }
+
   const mailer = createMailer();
   if (!mailer) {
     if (process.env.NODE_ENV === "production") return false;
