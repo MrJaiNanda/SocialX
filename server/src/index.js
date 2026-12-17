@@ -29,6 +29,7 @@ if (!process.env.MONGO_URI) {
 }
 
 const app = express();
+app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
 // --- Middleware ---
