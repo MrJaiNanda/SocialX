@@ -1,21 +1,30 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios.js";
 import Avatar from "../components/Avatar.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
 import PostCard from "../components/PostCard.jsx";
 
 export default function Search() {
-  const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState("people");
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get("q") || "";
+  const [query, setQuery] = useState(initialQuery);
+  const [activeTab, setActiveTab] = useState(initialQuery.startsWith("#") ? "posts" : "people");
   const [users, setUsers] = useState([]);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const trimmedQuery = query.trim();
+  const hashtag = trimmedQuery.match(/^#([\p{L}\p{N}_]{1,50})$/u)?.[1];
 
   useEffect(() => {
-    if (trimmedQuery.length < 2) {
+    const nextQuery = searchParams.get("q") || "";
+    setQuery(nextQuery);
+    if (nextQuery.startsWith("#")) setActiveTab("posts");
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (trimmedQuery.length < 2 && !hashtag) {
       setUsers([]);
       setPosts([]);
       setLoading(false);
@@ -31,7 +40,9 @@ export default function Search() {
         const response = await api.get(
           activeTab === "people" ? "/users/search" : "/posts/search",
           {
-          params: { q: trimmedQuery },
+          params: activeTab === "posts" && hashtag
+            ? { tag: hashtag }
+            : { q: trimmedQuery },
           signal: controller.signal,
           }
         );
@@ -39,7 +50,7 @@ export default function Search() {
         else setPosts(response.data.posts);
       } catch (requestError) {
         if (requestError.code !== "ERR_CANCELED") {
-          setError(requestError.response?.data?.message || "Could not search for users.");
+          setError(requestError.response?.data?.message || `Could not search for ${activeTab}.`);
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -50,9 +61,15 @@ export default function Search() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [activeTab, trimmedQuery]);
+  }, [activeTab, hashtag, trimmedQuery]);
 
   const resultsCount = activeTab === "people" ? users.length : posts.length;
+
+  const handleUserHidden = (userId, action) => {
+    if (action === "block") {
+      setPosts((current) => current.filter((post) => post.author?._id !== userId));
+    }
+  };
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
@@ -100,20 +117,24 @@ export default function Search() {
           type="search"
           autoComplete="off"
           value={query}
-          onChange={(event) => setQuery(event.target.value.slice(0, 60))}
+          onChange={(event) => {
+            const nextQuery = event.target.value.slice(0, 60);
+            setQuery(nextQuery);
+            if (nextQuery.trim().startsWith("#")) setActiveTab("posts");
+          }}
           placeholder={activeTab === "people" ? "Search name or username" : "Search posts by text"}
           className="min-h-12 w-full rounded-xl border border-border bg-surface pl-12 pr-4 text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand"
         />
       </div>
 
-      {trimmedQuery.length < 2 && (
+      {trimmedQuery.length < 2 && !hashtag && (
         <p className="py-10 text-center text-sm text-subtext">
           Type at least 2 characters to search {activeTab === "people" ? "people" : "posts"}.
         </p>
       )}
       {loading && <p role="status" className="py-8 text-center text-sm text-subtext">Searching...</p>}
       {error && <p role="alert" className="py-8 text-center text-sm text-accent">{error}</p>}
-      {!loading && !error && trimmedQuery.length >= 2 && resultsCount === 0 && (
+      {!loading && !error && (trimmedQuery.length >= 2 || hashtag) && resultsCount === 0 && (
         <p className="py-10 text-center text-sm text-subtext">
           No {activeTab === "people" ? "people" : "posts"} found for “{trimmedQuery}”.
         </p>
@@ -157,7 +178,7 @@ export default function Search() {
         ) : (
           <div>
             {posts.map((post) => (
-              <PostCard key={post._id} post={post} />
+              <PostCard key={post._id} post={post} onUserHidden={handleUserHidden} />
             ))}
           </div>
         )}

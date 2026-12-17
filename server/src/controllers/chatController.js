@@ -5,13 +5,18 @@ import { notifyUser } from "../services/pushNotifications.js";
 import { getUploadDetails } from "../middleware/upload.js";
 import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
 import { cleanMedia, isValidMedia, parseMediaPayload } from "../services/mediaPayload.js";
+import { getVisibilityRestrictions, usersAreBlocked } from "../services/moderation.js";
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const usersMutuallyFollow = (viewer, target) => {
   const viewerId = viewer._id.toString();
   const targetId = target._id.toString();
+  const viewerBlocksTarget = (viewer.blockedUsers || []).some((id) => id.toString() === targetId);
+  const targetBlocksViewer = (target.blockedUsers || []).some((id) => id.toString() === viewerId);
   return (
+    !viewerBlocksTarget &&
+    !targetBlocksViewer &&
     viewer.following.some((id) => id.toString() === targetId) &&
     target.following.some((id) => id.toString() === viewerId)
   );
@@ -24,9 +29,9 @@ export const validateMedia = (media) => {
 
 const getMutualTarget = async (viewerId, username) => {
   const [viewer, target] = await Promise.all([
-    User.findById(viewerId).select("username following"),
+    User.findById(viewerId).select("username following blockedUsers"),
     User.findOne({ username: new RegExp(`^${escapeRegex(username)}$`, "i") }).select(
-      "username displayName avatarColor profilePhoto following"
+      "username displayName avatarColor profilePhoto following blockedUsers"
     ),
   ]);
   if (!viewer || !target) return { viewer, target: null, mutual: false };
@@ -38,11 +43,19 @@ const orderedParticipantIds = (first, second) =>
 
 export const getConversations = async (req, res) => {
   try {
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    if (!restrictions) return res.status(404).json({ message: "User not found." });
     const conversations = await Conversation.find({ participants: req.userId })
       .sort({ lastMessageAt: -1, updatedAt: -1 })
       .populate("participants", "username displayName avatarColor profilePhoto");
 
-    const conversationIds = conversations.map((conversation) => conversation._id);
+    const visibleConversations = conversations.filter((conversation) => {
+      const peer = conversation.participants.find(
+        (participant) => participant._id.toString() !== req.userId
+      );
+      return peer && !restrictions.blockedIds.includes(peer._id.toString());
+    });
+    const conversationIds = visibleConversations.map((conversation) => conversation._id);
     const unreadCounts = await Message.aggregate([
       {
         $match: {
@@ -56,7 +69,7 @@ export const getConversations = async (req, res) => {
     const unreadMap = new Map(unreadCounts.map((item) => [item._id.toString(), item.count]));
 
     res.json({
-      conversations: conversations.map((conversation) => {
+      conversations: visibleConversations.map((conversation) => {
         const peer = conversation.participants.find(
           (participant) => participant._id.toString() !== req.userId
         );
@@ -78,7 +91,11 @@ export const getConversation = async (req, res) => {
   try {
     const { viewer, target, mutual } = await getMutualTarget(req.userId, req.params.username);
     if (!target) return res.status(404).json({ message: "User not found." });
-    if (!mutual) return res.status(403).json({ message: "You can chat only when both users follow each other." });
+    if (!mutual) {
+      return res.status(403).json({
+        message: "You can chat only when both users follow each other and neither account is blocked.",
+      });
+    }
 
     let conversation = await Conversation.findOne({
       participants: { $all: [viewer._id, target._id], $size: 2 },
@@ -102,7 +119,13 @@ export const getConversation = async (req, res) => {
     res.json({
       conversation: {
         _id: conversation._id,
-        peer: target,
+        peer: {
+          _id: target._id,
+          username: target.username,
+          displayName: target.displayName,
+          avatarColor: target.avatarColor,
+          profilePhoto: target.profilePhoto,
+        },
         lastMessage: conversation.lastMessage,
         lastMessageAt: conversation.lastMessageAt,
       },
@@ -145,7 +168,11 @@ export const sendMessage = async (req, res) => {
 
     const { viewer, target, mutual } = await getMutualTarget(req.userId, req.params.username);
     if (!target) return res.status(404).json({ message: "User not found." });
-    if (!mutual) return res.status(403).json({ message: "You can chat only when both users follow each other." });
+    if (!mutual) {
+      return res.status(403).json({
+        message: "You can chat only when both users follow each other and neither account is blocked.",
+      });
+    }
 
     let conversation = await Conversation.findOne({
       participants: { $all: [viewer._id, target._id], $size: 2 },
@@ -185,6 +212,7 @@ export const sendMessage = async (req, res) => {
     );
     void notifyUser({
       userId: target._id,
+      actorId: viewer._id.toString(),
       title: `Message from ${viewer.username}`,
       body: preview.slice(0, 240),
       url: `#/chat/${encodeURIComponent(viewer.username)}`,

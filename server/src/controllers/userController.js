@@ -2,9 +2,15 @@ import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import nodemailer from "nodemailer";
 import User from "../models/User.js";
 import Post from "../models/Post.js";
+import mongoose from "mongoose";
 import { notifyUser } from "../services/pushNotifications.js";
 import { getUploadDetails } from "../middleware/upload.js";
 import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
+import {
+  filterBlockedComments,
+  getVisibilityRestrictions,
+  usersAreBlocked,
+} from "../services/moderation.js";
 
 const VERIFICATION_LIFETIME_MS = 10 * 60 * 1000;
 const VERIFICATION_COOLDOWN_MS = 60 * 1000;
@@ -17,6 +23,47 @@ const codesMatch = (code, savedHash) => {
   const supplied = Buffer.from(hashVerificationCode(code), "hex");
   const saved = Buffer.from(savedHash, "hex");
   return supplied.length === saved.length && timingSafeEqual(supplied, saved);
+};
+
+export const getBookmarkedPosts = async (req, res) => {
+  try {
+    const page = Number.parseInt(req.query.page, 10) || 1;
+    const limit = Number.parseInt(req.query.limit, 10) || 20;
+    if (page < 1 || limit < 1) {
+      return res.status(400).json({ message: "Page and limit must be positive numbers." });
+    }
+    const pageSize = Math.min(limit, 50);
+    const user = await User.findById(req.userId).select("savedPosts");
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    if (!restrictions) return res.status(404).json({ message: "User not found." });
+    const filter = {
+      _id: { $in: user.savedPosts },
+      author: { $nin: restrictions.blockedIds },
+    };
+    const [saved, total] = await Promise.all([
+      Post.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .populate("author", "username avatarColor profilePhoto")
+        .populate("comments.user", "username avatarColor profilePhoto"),
+      Post.countDocuments(filter),
+    ]);
+    const posts = filterBlockedComments(saved, restrictions.blockedIds)
+      .map((post) => ({ ...post, isBookmarked: true }));
+
+    res.json({
+      posts,
+      page,
+      limit: pageSize,
+      total,
+      hasMore: page * pageSize < total,
+    });
+  } catch {
+    res.status(500).json({ message: "Could not load saved posts." });
+  }
 };
 
 const createVerificationMailer = () => {
@@ -68,16 +115,34 @@ export const getUserProfile = async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "User not found." });
     }
+    const viewerHasBlockedUser = req.userId && Boolean(
+      await User.exists({ _id: req.userId, blockedUsers: user._id })
+    );
+    const userHasBlockedViewer = req.userId && Boolean(
+      await User.exists({ _id: user._id, blockedUsers: req.userId })
+    );
+    if (userHasBlockedViewer) {
+      return res.status(404).json({ message: "User not found." });
+    }
 
-    const posts = await Post.find({ author: user._id })
-      .sort({ createdAt: -1 })
-      .populate("author", "username avatarColor profilePhoto")
-      .populate("comments.user", "username avatarColor profilePhoto");
+    const foundPosts = viewerHasBlockedUser
+      ? []
+      : await Post.find({ author: user._id })
+        .sort({ createdAt: -1 })
+        .populate("author", "username avatarColor profilePhoto")
+        .populate("comments.user", "username avatarColor profilePhoto");
 
     const [followerCount, viewer] = await Promise.all([
       User.countDocuments({ following: user._id }),
-      req.userId ? User.findById(req.userId).select("following") : null,
+      req.userId ? User.findById(req.userId).select("following savedPosts blockedUsers mutedUsers") : null,
     ]);
+    const restrictions = req.userId ? await getVisibilityRestrictions(req.userId) : { blockedIds: [] };
+    const posts = filterBlockedComments(foundPosts, restrictions?.blockedIds || []);
+    const savedPostIds = new Set((viewer?.savedPosts || []).map((id) => id.toString()));
+    const postsWithBookmarkState = posts.map((post) => ({
+      ...post,
+      isBookmarked: savedPostIds.has(post._id.toString()),
+    }));
 
     const isFollowing = Boolean(
       viewer?.following.some((id) => id.toString() === user._id.toString())
@@ -85,7 +150,8 @@ export const getUserProfile = async (req, res) => {
     const isMutualForMessaging =
       Boolean(viewer) &&
       isFollowing &&
-      user.following.some((id) => id.toString() === viewer._id.toString());
+      user.following.some((id) => id.toString() === viewer._id.toString()) &&
+      !viewerHasBlockedUser;
 
     res.json({
       user: {
@@ -101,9 +167,11 @@ export const getUserProfile = async (req, res) => {
         followerCount,
         followingCount: user.following.length,
         isFollowing,
+        isBlocked: Boolean(viewer?.blockedUsers.some((id) => id.toString() === user._id.toString())),
+        isMuted: Boolean(viewer?.mutedUsers.some((id) => id.toString() === user._id.toString())),
         canMessage: isMutualForMessaging,
       },
-      posts,
+      posts: postsWithBookmarkState,
     });
   } catch (error) {
     res.status(500).json({ message: "Could not load this profile." });
@@ -118,10 +186,12 @@ export const searchUsers = async (req, res) => {
       return res.status(400).json({ message: "Enter at least 2 characters to search." });
     }
 
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    if (!restrictions) return res.status(404).json({ message: "User not found." });
     const [viewer, matches] = await Promise.all([
       User.findById(req.userId).select("following"),
       User.find({
-        _id: { $ne: req.userId },
+        _id: { $nin: [req.userId, ...restrictions.blockedIds] },
         $or: [
           { username: { $regex: escapeRegex(query), $options: "i" } },
           { displayName: { $regex: escapeRegex(query), $options: "i" } },
@@ -166,6 +236,9 @@ export const followUser = async (req, res) => {
     if (target._id.toString() === req.userId) {
       return res.status(400).json({ message: "You cannot follow yourself." });
     }
+    if (await usersAreBlocked(req.userId, target._id)) {
+      return res.status(403).json({ message: "You cannot follow an account involved in a block." });
+    }
     const alreadyFollowing = await User.exists({
       _id: req.userId,
       following: target._id,
@@ -182,6 +255,7 @@ export const followUser = async (req, res) => {
     if (!alreadyFollowing) {
       void notifyUser({
         userId: target._id,
+        actorId: req.userId,
         title: "New follower",
         body: `${currentUser.username} started following you.`,
         url: `#/profile/${encodeURIComponent(currentUser.username)}`,
@@ -223,6 +297,91 @@ export const unfollowUser = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: "Could not unfollow this user." });
+  }
+};
+
+export const toggleBlockUser = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id) ||
+      new mongoose.Types.ObjectId(req.params.id).toString() === req.userId) {
+      return res.status(400).json({ message: "Choose a valid account to block." });
+    }
+    const targetId = new mongoose.Types.ObjectId(req.params.id);
+    if (!await User.exists({ _id: targetId })) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    let viewer = await User.findOneAndUpdate(
+      { _id: req.userId, blockedUsers: { $ne: targetId } },
+      { $addToSet: { blockedUsers: targetId } },
+      { new: true }
+    ).select("blockedUsers");
+    const isBlocked = Boolean(viewer);
+    if (!viewer) {
+      viewer = await User.findByIdAndUpdate(
+        req.userId,
+        { $pull: { blockedUsers: targetId } },
+        { new: true }
+      ).select("blockedUsers");
+    }
+    if (!viewer) return res.status(404).json({ message: "User not found." });
+
+    if (isBlocked) {
+      await Promise.all([
+        User.updateOne({ _id: req.userId }, { $pull: { following: targetId } }),
+        User.updateOne({ _id: targetId }, { $pull: { following: req.userId } }),
+      ]);
+    }
+    res.json({ isBlocked });
+  } catch {
+    res.status(500).json({ message: "Could not update this block." });
+  }
+};
+
+export const toggleMuteUser = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id) ||
+      new mongoose.Types.ObjectId(req.params.id).toString() === req.userId) {
+      return res.status(400).json({ message: "Choose a valid account to mute." });
+    }
+    const targetId = new mongoose.Types.ObjectId(req.params.id);
+    if (!await User.exists({ _id: targetId })) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    let viewer = await User.findOneAndUpdate(
+      { _id: req.userId, mutedUsers: { $ne: targetId } },
+      { $addToSet: { mutedUsers: targetId } },
+      { new: true }
+    ).select("mutedUsers");
+    const isMuted = Boolean(viewer);
+    if (!viewer) {
+      viewer = await User.findByIdAndUpdate(
+        req.userId,
+        { $pull: { mutedUsers: targetId } },
+        { new: true }
+      ).select("mutedUsers");
+    }
+    if (!viewer) return res.status(404).json({ message: "User not found." });
+    res.json({ isMuted });
+  } catch {
+    res.status(500).json({ message: "Could not update this mute." });
+  }
+};
+
+export const getModerationLists = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId)
+      .select("blockedUsers mutedUsers")
+      .populate("blockedUsers", "username displayName avatarColor profilePhoto")
+      .populate("mutedUsers", "username displayName avatarColor profilePhoto");
+    if (!user) return res.status(404).json({ message: "User not found." });
+    res.json({
+      blockedUsers: user.blockedUsers,
+      mutedUsers: user.mutedUsers,
+    });
+  } catch {
+    res.status(500).json({ message: "Could not load blocked and muted accounts." });
   }
 };
 

@@ -1,5 +1,6 @@
 import Post from "../models/Post.js";
 import User from "../models/User.js";
+import mongoose from "mongoose";
 import {
   notifyFollowersOfPost,
   notifyUser,
@@ -13,6 +14,12 @@ import {
   isValidMedia,
   parseMediaPayload,
 } from "../services/mediaPayload.js";
+import {
+  filterBlockedComments,
+  getVisibilityRestrictions,
+  usersAreBlocked,
+} from "../services/moderation.js";
+import { extractHashtags, extractMentionedUsernames } from "../services/postText.js";
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
@@ -144,6 +151,46 @@ const reportMediaError = (res, error, fallbackMessage) =>
     message: error.status === 503 ? error.message : fallbackMessage,
   });
 
+const includeBookmarkState = (posts, savedPostIds = []) => {
+  const savedIds = new Set(savedPostIds.map((id) => id.toString()));
+  return posts.map((post) => ({
+    ...(post.toObject ? post.toObject() : post),
+    isBookmarked: savedIds.has(post._id.toString()),
+  }));
+};
+
+const resolvePostMentions = async (text, authorId) => {
+  const usernames = extractMentionedUsernames(text);
+  if (!usernames.length) return [];
+  return User.find({
+    username: { $in: usernames },
+    _id: { $ne: authorId },
+  }).select("_id username");
+};
+
+const notifyPostMentions = (post, mentionedUsers, actorId, previousMentionIds = []) => {
+  const previous = new Set(previousMentionIds.map((id) => id.toString()));
+  const notifications = mentionedUsers
+    .filter((mentionedUser) =>
+      mentionedUser._id.toString() !== actorId &&
+      !previous.has(mentionedUser._id.toString())
+    )
+    .map((mentionedUser) =>
+      notifyUser({
+        userId: mentionedUser._id,
+        actorId,
+        title: "You were mentioned",
+        body: `${post.author?.username || "Someone"} mentioned you in a post.`,
+        url: `#/profile/${encodeURIComponent(post.author?.username || "")}`,
+        tag: `mention-${post._id}-${mentionedUser._id}`,
+        inAppType: "mention",
+      })
+    );
+  void Promise.all(notifications).catch((error) =>
+    console.error("Could not notify mentioned users:", error.message)
+  );
+};
+
 // GET /api/posts - the main feed, newest posts first
 export const getFeed = async (req, res) => {
   try {
@@ -152,20 +199,37 @@ export const getFeed = async (req, res) => {
       return res.status(400).json({ message: "Choose the all or following feed." });
     }
 
-    const user = await User.findById(req.userId).select("following interests");
+    const [user, restrictions] = await Promise.all([
+      User.findById(req.userId).select("following interests savedPosts"),
+      getVisibilityRestrictions(req.userId),
+    ]);
     if (!user) return res.status(404).json({ message: "User not found." });
-    const query = feedType === "following"
-      ? { author: { $in: user.following } }
-      : {};
+    if (!restrictions) return res.status(404).json({ message: "User not found." });
+    const tag = typeof req.query.tag === "string" ? req.query.tag.trim() : "";
+    if (tag && !/^[\p{L}\p{N}_]{1,50}$/u.test(tag)) {
+      return res.status(400).json({ message: "Enter a valid hashtag." });
+    }
+    const hiddenIds = restrictions.hiddenIds;
+    const authorFilter = { $nin: hiddenIds };
+    if (feedType === "following") authorFilter.$in = user.following;
+    const query = { author: authorFilter };
+    if (tag) {
+      query.$or = [
+        { hashtags: tag.toLowerCase() },
+        { text: new RegExp(`#${tag}(?![\\p{L}\\p{N}_])`, "iu") },
+      ];
+    }
 
     let posts = await Post.find(query)
       .sort({ createdAt: -1, _id: -1 })
       .populate("author", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);
 
-    if (feedType === "all" && posts.length > 0) {
+    if (feedType === "all" && posts.length > 0 && !tag) {
       const relevantAuthors = [user._id, ...user.following];
-      const authoredPosts = await Post.find({ author: { $in: relevantAuthors } })
+      const authoredPosts = await Post.find({
+        author: { $in: relevantAuthors, $nin: hiddenIds },
+      })
         .select("text")
         .sort({ createdAt: -1 })
         .limit(200);
@@ -173,7 +237,8 @@ export const getFeed = async (req, res) => {
       posts = rankByTopicRelevance(posts, user.interests || [], inferredTopics);
     }
 
-    res.json({ posts });
+    posts = filterBlockedComments(posts, restrictions.blockedIds);
+    res.json({ posts: includeBookmarkState(posts, user.savedPosts) });
   } catch (error) {
     res.status(500).json({ message: "Could not load the feed." });
   }
@@ -183,21 +248,85 @@ export const getFeed = async (req, res) => {
 export const searchPosts = async (req, res) => {
   try {
     const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
-    if (!query) return res.json({ posts: [] });
-    if (query.length < 2) {
+    const tag = typeof req.query.tag === "string" ? req.query.tag.trim().replace(/^#/, "") : "";
+    if (!query && !tag) return res.json({ posts: [] });
+    if (tag && !/^[\p{L}\p{N}_]{1,50}$/u.test(tag)) {
+      return res.status(400).json({ message: "Enter a valid hashtag." });
+    }
+    if (!tag && query.length < 2) {
       return res.status(400).json({ message: "Enter at least 2 characters to search." });
     }
 
-    const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const posts = await Post.find({ text: { $regex: escapedQuery, $options: "i" } })
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    if (!restrictions) return res.status(404).json({ message: "User not found." });
+    const filter = { author: { $nin: restrictions.blockedIds } };
+    if (tag) {
+      filter.$or = [
+        { hashtags: tag.toLowerCase() },
+        { text: new RegExp(`#${tag}(?![\\p{L}\\p{N}_])`, "iu") },
+      ];
+    } else {
+      const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.text = { $regex: escapedQuery, $options: "i" };
+    }
+    const foundPosts = await Post.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .limit(50)
       .populate("author", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);
 
-    res.json({ posts });
+    const viewer = await User.findById(req.userId).select("savedPosts");
+    const posts = foundPosts;
+    const visiblePosts = filterBlockedComments(posts, restrictions.blockedIds);
+    res.json({ posts: includeBookmarkState(visiblePosts, viewer?.savedPosts) });
   } catch (error) {
     res.status(500).json({ message: "Could not search posts." });
+  }
+};
+
+// POST /api/posts/:id/bookmark - atomically toggle a post in the current user's saved list
+export const toggleBookmark = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ message: "Post not found." });
+    }
+
+    const postId = new mongoose.Types.ObjectId(req.params.id);
+    const post = await Post.findById(postId).select("author");
+    if (!post || await usersAreBlocked(req.userId, post.author)) {
+      return res.status(404).json({ message: "Post not found." });
+    }
+
+    const user = await User.findOneAndUpdate(
+      { _id: req.userId },
+      [
+        {
+          $set: {
+            savedPosts: {
+              $cond: [
+                { $in: [postId, { $ifNull: ["$savedPosts", []] }] },
+                {
+                  $filter: {
+                    input: { $ifNull: ["$savedPosts", []] },
+                    as: "savedPost",
+                    cond: { $ne: ["$$savedPost", postId] },
+                  },
+                },
+                { $concatArrays: [{ $ifNull: ["$savedPosts", []] }, [postId]] },
+              ],
+            },
+          },
+        },
+      ],
+      { new: true, projection: "savedPosts" }
+    );
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    res.json({
+      isBookmarked: user.savedPosts.some((savedId) => savedId.equals(postId)),
+    });
+  } catch {
+    res.status(500).json({ message: "Could not update the saved post." });
   }
 };
 
@@ -212,15 +341,19 @@ export const createPost = async (req, res) => {
     const validationError = validateContent(text, media, 500, "Post");
     if (validationError) return res.status(400).json({ message: validationError });
 
+    const mentionedUsers = await resolvePostMentions(text, req.userId);
     const storedMedia = await uploadSubmittedMedia(media);
     uploadedAsset = media?.file ? storedMedia : null;
     const post = await Post.create({
       author: req.userId,
       text: text.trim(),
       media: cleanMedia(storedMedia),
+      hashtags: extractHashtags(text),
+      mentions: mentionedUsers.map((mentionedUser) => mentionedUser._id),
     });
     postCreated = true;
     await post.populate("author", AUTHOR_FIELDS);
+    notifyPostMentions(post, mentionedUsers, req.userId);
     void notifyFollowersOfPost({
       authorId: req.userId,
       authorName: post.author.username,
@@ -245,6 +378,9 @@ export const updatePost = async (req, res) => {
       return res.status(403).json({ message: "You can only edit your own posts." });
     }
 
+    if (Object.hasOwn(req.body, "text") && typeof req.body.text !== "string") {
+      return res.status(400).json({ message: "Post text must be text." });
+    }
     const text = typeof req.body.text === "string" ? req.body.text : post.text;
     const media = getMediaInput(req, post.media);
     if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
@@ -257,16 +393,24 @@ export const updatePost = async (req, res) => {
     );
     if (validationError) return res.status(400).json({ message: validationError });
 
+    const previousMentionIds = post.mentions || [];
+    const mentionedUsers = await resolvePostMentions(text, req.userId);
     const previousMedia = post.media;
     const storedMedia = await uploadSubmittedMedia(media);
     uploadedAsset = media?.file ? storedMedia : null;
     post.text = text.trim();
     post.media = cleanMedia(storedMedia);
+    post.hashtags = extractHashtags(text);
+    post.mentions = mentionedUsers.map((mentionedUser) => mentionedUser._id);
+    post.isEdited = true;
+    post.editedAt = new Date();
     await post.save();
     postSaved = true;
     if (previousMedia?.publicId && previousMedia.publicId !== post.media?.publicId) {
       await deleteMediaAssets([previousMedia]);
     }
+    await post.populate("author", AUTHOR_FIELDS);
+    notifyPostMentions(post, mentionedUsers, req.userId, previousMentionIds);
     res.json({ post });
   } catch (error) {
     if (uploadedAsset && !postSaved) await deleteMediaAssets([uploadedAsset]);
@@ -279,7 +423,6 @@ export const deletePost = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
-
     if (post.author.toString() !== req.userId) {
       return res.status(403).json({ message: "You can only delete your own posts." });
     }
@@ -298,6 +441,9 @@ export const toggleLike = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
+    if (await usersAreBlocked(req.userId, post.author)) {
+      return res.status(404).json({ message: "Post not found." });
+    }
 
     const alreadyLiked = post.likes.some((id) => id.toString() === req.userId);
 
@@ -312,6 +458,7 @@ export const toggleLike = async (req, res) => {
       const actor = await User.findById(req.userId).select("username");
       void notifyUser({
         userId: post.author,
+        actorId: req.userId,
         title: "New like",
         body: `${actor?.username || "Someone"} liked your post.`,
         url: "#/",
@@ -337,6 +484,9 @@ export const addComment = async (req, res) => {
 
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
+    if (await usersAreBlocked(req.userId, post.author)) {
+      return res.status(404).json({ message: "Post not found." });
+    }
 
     const storedMedia = await uploadSubmittedMedia(media);
     uploadedAsset = media?.file ? storedMedia : null;
@@ -344,10 +494,13 @@ export const addComment = async (req, res) => {
     await post.save();
     commentSaved = true;
     await post.populate("comments.user", AUTHOR_FIELDS);
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    const visibleComments = filterBlockedComments([post], restrictions.blockedIds)[0].comments;
     if (post.author.toString() !== req.userId) {
       const actor = post.comments[post.comments.length - 1]?.user;
       void notifyUser({
         userId: post.author,
+        actorId: req.userId,
         title: "New reply",
         body: `${actor?.username || "Someone"} replied to your post.`,
         url: "#/",
@@ -356,7 +509,7 @@ export const addComment = async (req, res) => {
       }).catch((error) => console.error("Could not notify post author:", error.message));
     }
 
-    res.status(201).json({ comments: post.comments });
+    res.status(201).json({ comments: visibleComments });
   } catch (error) {
     if (uploadedAsset && !commentSaved) await deleteMediaAssets([uploadedAsset]);
     reportMediaError(res, error, "Could not add your comment.");
@@ -370,6 +523,9 @@ export const updateComment = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
+    if (await usersAreBlocked(req.userId, post.author)) {
+      return res.status(404).json({ message: "Post not found." });
+    }
 
     const comment = post.comments.id(req.params.commentId);
     if (!comment) return res.status(404).json({ message: "Reply not found." });
@@ -377,6 +533,9 @@ export const updateComment = async (req, res) => {
       return res.status(403).json({ message: "You can only edit your own replies." });
     }
 
+    if (Object.hasOwn(req.body, "text") && typeof req.body.text !== "string") {
+      return res.status(400).json({ message: "Reply text must be text." });
+    }
     const text = typeof req.body.text === "string" ? req.body.text : comment.text;
     const media = getMediaInput(req, comment.media);
     if (media === false) return res.status(400).json({ message: "This attachment is not valid." });
@@ -394,6 +553,8 @@ export const updateComment = async (req, res) => {
     uploadedAsset = media?.file ? storedMedia : null;
     comment.text = text.trim();
     comment.media = cleanMedia(storedMedia);
+    comment.isEdited = true;
+    comment.editedAt = new Date();
     await post.save();
     commentSaved = true;
     if (previousMedia?.publicId && previousMedia.publicId !== comment.media?.publicId) {
@@ -412,6 +573,9 @@ export const deleteComment = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found." });
+    if (await usersAreBlocked(req.userId, post.author)) {
+      return res.status(404).json({ message: "Post not found." });
+    }
 
     const comment = post.comments.id(req.params.commentId);
     if (!comment) return res.status(404).json({ message: "Reply not found." });

@@ -9,6 +9,7 @@ import {
   addComment,
   updateComment,
   deleteComment,
+  toggleBookmark,
 } from "../controllers/postController.js";
 import { requireAuth } from "../middleware/auth.js";
 import { uploadMedia } from "../middleware/upload.js";
@@ -20,6 +21,7 @@ router.use(requireAuth);
 
 router.get("/", getFeed);
 router.get("/search", searchPosts);
+router.post("/:id/bookmark", toggleBookmark);
 router.post("/", uploadMedia, createPost);
 router.patch("/:id", uploadMedia, updatePost);
 router.delete("/:id", deletePost);

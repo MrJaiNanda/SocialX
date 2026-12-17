@@ -17,7 +17,7 @@ comment on posts, and view profiles.
 
 ```
 socialx/
-  server/     Express API (auth, posts, users)
+  server/     Express API (auth, posts, users, reports)
   client/     React app (Vite + Tailwind)
 ```
 
@@ -96,7 +96,7 @@ production API; local development defaults to localhost.
 ## How the code is organized
 
 **Server (`server/src`)**
-- `models/` — Mongoose schemas: `User` and `Post` (with embedded comments)
+- `models/` — Mongoose schemas: `User`, `Post` (with embedded comments), notifications, and reports
 - `controllers/` — the actual logic for each route (register, login, create post, like, comment...)
 - `routes/` — wires URLs like `/api/posts` to the right controller function
 - `middleware/auth.js` — checks the login token on protected routes
@@ -121,12 +121,15 @@ production API; local development defaults to localhost.
 - Switch between light and dark themes; your choice is saved on this device
 - Set up to 10 feed topics; the For You feed also learns topic signals from your posts and followed accounts
 - Use the responsive Settings page to manage appearance, feed topics, app installation, and push notifications
-- Search people by username or display name, and search posts by their text
+- Search people by username or display name, and search posts by their text or hashtags
+- Save posts to a private Saved profile tab, with pagination
+- Use clickable `#hashtags` and `@mentions`; mention notifications are sent only for newly added mentions
+- Block or mute accounts, report posts/replies/accounts, and manage blocked or muted accounts in Settings
 - Verify account email with expiring OTPs; an email-verified badge appears on profiles
 - Like and unlike posts
 - Comment on posts
 - Delete your own posts
-- Edit your own posts and replies, and delete your own replies
+- Edit your own posts and replies with edited timestamps, and delete your own replies
 - Search the GIPHY gallery, paste HTTPS GIF URLs, or add built-in stickers to posts and replies
 - Add one photo or recorded voice note to a reply (photos are resized; voice notes are limited to 30 seconds and 2 MB)
 - Visit any user's profile page, edit your bio, and add, change, or remove your profile photo

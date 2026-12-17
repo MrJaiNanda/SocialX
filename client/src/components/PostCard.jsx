@@ -5,7 +5,9 @@ import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import AttachmentPicker from "./AttachmentPicker.jsx";
+import ReportModal from "./ReportModal.jsx";
 import { createMediaFormData } from "../utils/media.js";
+import parseRichText from "../utils/parseRichText.jsx";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -19,12 +21,18 @@ function formatTime(dateString) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export default function PostCard({ post, onPostDeleted }) {
+export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUserHidden }) {
   const { user } = useAuth();
   const [likes, setLikes] = useState(post.likes || []);
+  const [isBookmarked, setIsBookmarked] = useState(Boolean(post.isBookmarked));
+  const [savingBookmark, setSavingBookmark] = useState(false);
+  const [bookmarkError, setBookmarkError] = useState("");
   const [comments, setComments] = useState(post.comments || []);
   const [postText, setPostText] = useState(post.text);
   const [postMedia, setPostMedia] = useState(post.media || null);
+  const [postEdited, setPostEdited] = useState(Boolean(post.isEdited));
+  const [postEditedAt, setPostEditedAt] = useState(post.editedAt || null);
+  const [mutedByViewer, setMutedByViewer] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [commentMedia, setCommentMedia] = useState(null);
@@ -44,11 +52,20 @@ export default function PostCard({ post, onPostDeleted }) {
   const [commentError, setCommentError] = useState("");
   const [deletingCommentId, setDeletingCommentId] = useState(null);
   const [deleteCommentError, setDeleteCommentError] = useState("");
+  const [reportTarget, setReportTarget] = useState(null);
+  const [moderationError, setModerationError] = useState("");
+  const [moderationAction, setModerationAction] = useState("");
+  const [hiddenByModeration, setHiddenByModeration] = useState(false);
   const [pressFocused, setPressFocused] = useState(false);
   const pressTimer = useRef(null);
 
   useEffect(() => setLikes(post.likes || []), [post.likes]);
+  useEffect(() => setIsBookmarked(Boolean(post.isBookmarked)), [post.isBookmarked]);
   useEffect(() => setComments(post.comments || []), [post.comments]);
+  useEffect(() => {
+    setPostEdited(Boolean(post.isEdited));
+    setPostEditedAt(post.editedAt || null);
+  }, [post.isEdited, post.editedAt]);
   useEffect(() => () => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
   }, []);
@@ -100,6 +117,8 @@ export default function PostCard({ post, onPostDeleted }) {
       );
       setPostText(res.data.post.text);
       setPostMedia(res.data.post.media || null);
+      setPostEdited(Boolean(res.data.post.isEdited));
+      setPostEditedAt(res.data.post.editedAt || null);
       setEditingPost(false);
     } catch (err) {
       setPostError(err.response?.data?.message || "Could not update this post.");
@@ -171,6 +190,46 @@ export default function PostCard({ post, onPostDeleted }) {
     }
   };
 
+  const handleBookmark = async () => {
+    if (!user || savingBookmark) return;
+    const previousValue = isBookmarked;
+    const nextValue = !previousValue;
+    setBookmarkError("");
+    setIsBookmarked(nextValue);
+    setSavingBookmark(true);
+    try {
+      const { data } = await api.post(`/posts/${post._id}/bookmark`);
+      setIsBookmarked(data.isBookmarked);
+      onBookmarkChanged?.(post._id, data.isBookmarked);
+    } catch (requestError) {
+      setIsBookmarked(previousValue);
+      setBookmarkError(
+        requestError.response?.data?.message || "Could not update your saved posts."
+      );
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
+
+  const handleModeration = async (action) => {
+    if (!post.author?._id || moderationAction) return;
+    if (action === "block" && !window.confirm(`Block @${post.author.username}?`)) return;
+    setModerationAction(action);
+    setModerationError("");
+    try {
+      const { data } = await api.post(`/users/${post.author._id}/${action}`);
+      if (action === "mute") setMutedByViewer(data.isMuted);
+      if (action === "block") setHiddenByModeration(true);
+      onUserHidden?.(post.author._id, action);
+    } catch (requestError) {
+      setModerationError(
+        requestError.response?.data?.message || `Could not ${action} this account.`
+      );
+    } finally {
+      setModerationAction("");
+    }
+  };
+
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (!commentText.trim() && !commentMedia) return;
@@ -207,6 +266,8 @@ export default function PostCard({ post, onPostDeleted }) {
     }
   };
 
+  if (hiddenByModeration) return null;
+
   return (
     <article
       tabIndex={0}
@@ -229,7 +290,46 @@ export default function PostCard({ post, onPostDeleted }) {
               {post.author?.username || "Unknown"}
             </Link>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-subtext">{formatTime(post.createdAt)}</span>
+              <span className="text-xs text-subtext">
+                {formatTime(post.createdAt)}
+                {postEdited && (
+                  <span title={postEditedAt ? `Edited ${new Date(postEditedAt).toLocaleString()}` : "Edited"}> · edited</span>
+                )}
+              </span>
+              {user && !isOwnPost && (
+                <details className="relative">
+                  <summary className="cursor-pointer list-none rounded-full px-2 py-1 text-xs font-semibold text-subtext hover:bg-muted hover:text-ink">
+                    More
+                  </summary>
+                  <div className="absolute right-0 z-20 mt-1 flex min-w-36 flex-col rounded-xl border border-border bg-surface p-1 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => void handleModeration("mute")}
+                      disabled={Boolean(moderationAction)}
+                      className="rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-muted disabled:opacity-50"
+                    >
+                      {moderationAction === "mute"
+                        ? "Saving..."
+                        : mutedByViewer ? "Unmute account" : "Mute account"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleModeration("block")}
+                      disabled={Boolean(moderationAction)}
+                      className="rounded-lg px-3 py-2 text-left text-sm text-accent hover:bg-muted disabled:opacity-50"
+                    >
+                      {moderationAction === "block" ? "Saving..." : "Block account"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReportTarget({ targetType: "post", targetId: post._id })}
+                      className="rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-muted"
+                    >
+                      Report post
+                    </button>
+                  </div>
+                </details>
+              )}
               {isOwnPost && (
                 <>
                   <button
@@ -289,10 +389,11 @@ export default function PostCard({ post, onPostDeleted }) {
             </form>
           ) : (
             <>
-              {postText && <p className="text-ink mt-1 whitespace-pre-wrap break-words">{postText}</p>}
+              {postText && <p className="text-ink mt-1 whitespace-pre-wrap break-words">{parseRichText(postText)}</p>}
               <MediaAttachment media={postMedia} />
             </>
           )}
+          {moderationError && <p role="alert" className="mt-2 text-sm text-accent">{moderationError}</p>}
 
           <div className="flex items-center gap-5 mt-3 text-sm">
             <button
@@ -313,7 +414,33 @@ export default function PostCard({ post, onPostDeleted }) {
             >
               💬 {comments.length > 0 ? comments.length : "Comment"}
             </button>
+            {user && (
+              <button
+                type="button"
+                onClick={handleBookmark}
+                disabled={savingBookmark}
+                aria-label={isBookmarked ? "Remove saved post" : "Save post"}
+                aria-pressed={isBookmarked}
+                title={isBookmarked ? "Remove saved post" : "Save post"}
+                className={`flex items-center gap-1.5 font-medium transition-colors disabled:opacity-50 ${
+                  isBookmarked ? "text-brand" : "text-subtext hover:text-brand"
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill={isBookmarked ? "currentColor" : "none"}
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="h-4 w-4"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-4-6 4V4.75Z" />
+                </svg>
+                {isBookmarked ? "Saved" : "Save"}
+              </button>
+            )}
           </div>
+          {bookmarkError && <p role="alert" className="mt-2 text-sm text-accent">{bookmarkError}</p>}
 
           {showComments && (
             <div className="mt-3 border-t border-border pt-3 space-y-2">
@@ -323,12 +450,13 @@ export default function PostCard({ post, onPostDeleted }) {
                   <div className="min-w-0 flex-1">
                     {editingCommentId === c._id ? (
                       <form onSubmit={(e) => handleSaveComment(e, c._id)}>
-                        <input
+                        <textarea
                           value={commentDraft}
                           onChange={(e) => setCommentDraft(e.target.value.slice(0, 280))}
                           maxLength={280}
                           aria-label="Edit reply"
-                          className="w-full bg-muted rounded-full px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                          rows={2}
+                          className="w-full resize-y bg-muted rounded-xl px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                         />
                         <MediaPicker
                           media={commentDraftMedia}
@@ -364,7 +492,7 @@ export default function PostCard({ post, onPostDeleted }) {
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 bg-muted rounded-2xl px-3 py-1.5 break-words">
                           <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
-                          {c.text && <span className="text-ink">{c.text}</span>}
+                          {c.text && <span className="text-ink">{parseRichText(c.text)}</span>}
                           <MediaAttachment media={c.media} />
                           {c.createdAt && (
                             <time
@@ -374,6 +502,14 @@ export default function PostCard({ post, onPostDeleted }) {
                             >
                               Posted {new Date(c.createdAt).toLocaleString()}
                             </time>
+                          )}
+                          {c.isEdited && (
+                            <span
+                              className="mt-1 block text-xs text-subtext"
+                              title={c.editedAt ? `Edited ${new Date(c.editedAt).toLocaleString()}` : "Edited"}
+                            >
+                              (edited)
+                            </span>
                           )}
                         </div>
                         {user && (c.user?._id === user.id || c.user?.id === user.id) && (
@@ -401,6 +537,15 @@ export default function PostCard({ post, onPostDeleted }) {
                               {deletingCommentId === c._id ? "Deleting..." : "Delete"}
                             </button>
                           </div>
+                        )}
+                        {user && c.user?._id !== user.id && c.user?.id !== user.id && (
+                          <button
+                            type="button"
+                            onClick={() => setReportTarget({ targetType: "comment", targetId: c._id })}
+                            className="pt-1 text-xs text-subtext hover:text-accent"
+                          >
+                            Report
+                          </button>
                         )}
                       </div>
                     )}
@@ -443,6 +588,13 @@ export default function PostCard({ post, onPostDeleted }) {
           )}
         </div>
       </div>
+      {reportTarget && (
+        <ReportModal
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
     </article>
   );
 }

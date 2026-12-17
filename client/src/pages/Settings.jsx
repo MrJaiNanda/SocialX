@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/axios.js";
 import AppSetupPrompt from "../components/AppSetupPrompt.jsx";
@@ -20,6 +20,47 @@ export default function Settings() {
   const [emailError, setEmailError] = useState("");
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [verifyingEmail, setVerifyingEmail] = useState(false);
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [mutedUsers, setMutedUsers] = useState([]);
+  const [loadingModeration, setLoadingModeration] = useState(true);
+  const [moderationError, setModerationError] = useState("");
+  const [moderationAction, setModerationAction] = useState("");
+
+  const loadModerationLists = async () => {
+    setLoadingModeration(true);
+    setModerationError("");
+    try {
+      const { data } = await api.get("/users/me/moderation");
+      setBlockedUsers(data.blockedUsers);
+      setMutedUsers(data.mutedUsers);
+    } catch (error) {
+      setModerationError(
+        error.response?.data?.message || "Could not load blocked and muted accounts."
+      );
+    } finally {
+      setLoadingModeration(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadModerationLists();
+  }, []);
+
+  const handleModerationToggle = async (target, action) => {
+    const key = `${action}-${target._id}`;
+    setModerationAction(key);
+    setModerationError("");
+    try {
+      await api.post(`/users/${target._id}/${action}`);
+      await loadModerationLists();
+    } catch (error) {
+      setModerationError(
+        error.response?.data?.message || `Could not update @${target.username}.`
+      );
+    } finally {
+      setModerationAction("");
+    }
+  };
 
   const handleSaveName = async (event) => {
     event.preventDefault();
@@ -267,6 +308,72 @@ export default function Settings() {
             {emailError && <p role="alert" className="mt-2 text-sm text-accent">{emailError}</p>}
           </div>
 
+        </section>
+
+        <section
+          aria-labelledby="moderation-heading"
+          className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6"
+        >
+          <h2 id="moderation-heading" className="text-lg font-bold text-ink">
+            Blocked &amp; muted accounts
+          </h2>
+          <p className="mt-1 text-sm text-subtext">
+            Blocked accounts cannot follow, message, or reply to you. Muted accounts’ posts are hidden from your feeds.
+          </p>
+          {loadingModeration && (
+            <p role="status" className="mt-4 text-sm text-subtext">Loading accounts...</p>
+          )}
+          {moderationError && (
+            <p role="alert" className="mt-4 text-sm text-accent">{moderationError}</p>
+          )}
+          {!loadingModeration && !moderationError && (
+            <div className="mt-4 space-y-4">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-ink">Blocked</h3>
+                {blockedUsers.length ? (
+                  <ul className="space-y-2">
+                    {blockedUsers.map((account) => (
+                      <li key={account._id} className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2">
+                        <Link to={`/profile/${encodeURIComponent(account.username)}`} className="min-w-0 truncate text-sm font-medium text-ink hover:underline">
+                          @{account.username}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void handleModerationToggle(account, "block")}
+                          disabled={moderationAction === `block-${account._id}`}
+                          className="min-h-9 shrink-0 rounded-full border border-border px-4 text-sm font-semibold text-brand disabled:opacity-50"
+                        >
+                          {moderationAction === `block-${account._id}` ? "Saving..." : "Unblock"}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-sm text-subtext">No blocked accounts.</p>}
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-ink">Muted</h3>
+                {mutedUsers.length ? (
+                  <ul className="space-y-2">
+                    {mutedUsers.map((account) => (
+                      <li key={account._id} className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2">
+                        <Link to={`/profile/${encodeURIComponent(account.username)}`} className="min-w-0 truncate text-sm font-medium text-ink hover:underline">
+                          @{account.username}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void handleModerationToggle(account, "mute")}
+                          disabled={moderationAction === `mute-${account._id}`}
+                          className="min-h-9 shrink-0 rounded-full border border-border px-4 text-sm font-semibold text-brand disabled:opacity-50"
+                        >
+                          {moderationAction === `mute-${account._id}` ? "Saving..." : "Unmute"}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-sm text-subtext">No muted accounts.</p>}
+              </div>
+            </div>
+          )}
         </section>
 
         <section

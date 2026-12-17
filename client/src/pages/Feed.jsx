@@ -74,6 +74,10 @@ export default function Feed() {
     setPosts((prev) => prev.filter((p) => p._id !== postId));
   };
 
+  const handleUserHidden = (userId) => {
+    setPosts((prev) => prev.filter((post) => post.author?._id !== userId));
+  };
+
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
       <PostForm onPostCreated={handlePostCreated} />
@@ -130,7 +134,12 @@ export default function Feed() {
 
       <div id="feed-posts" role="tabpanel" aria-labelledby={`feed-tab-${feedType}`}>
         {posts.map((post) => (
-          <PostCard key={post._id} post={post} onPostDeleted={handlePostDeleted} />
+          <PostCard
+            key={post._id}
+            post={post}
+            onPostDeleted={handlePostDeleted}
+            onUserHidden={handleUserHidden}
+          />
         ))}
       </div>
     </div>

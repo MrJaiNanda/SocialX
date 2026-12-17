@@ -56,9 +56,21 @@ export const sendPushToUsers = async (userIds, notification) => {
 
 export const notifyFollowersOfPost = async ({ authorId, authorName, postId }) => {
   if (!configureWebPush()) return;
-  const followers = await User.find({ following: authorId }).select("_id");
+  const [author, followers] = await Promise.all([
+    User.findById(authorId).select("blockedUsers"),
+    User.find({
+      following: authorId,
+      blockedUsers: { $ne: authorId },
+      mutedUsers: { $ne: authorId },
+    }).select("_id"),
+  ]);
+  if (!author) return;
+  const blockedByAuthor = new Set(author.blockedUsers.map((id) => id.toString()));
+  const recipientIds = followers
+    .filter((follower) => !blockedByAuthor.has(follower._id.toString()))
+    .map((follower) => follower._id);
   await sendPushToUsers(
-    followers.map((follower) => follower._id),
+    recipientIds,
     {
       title: "New post",
       body: `${authorName} shared a new post.`,
@@ -68,11 +80,31 @@ export const notifyFollowersOfPost = async ({ authorId, authorName, postId }) =>
   );
 };
 
-export const notifyUser = async ({ userId, title, body, url, tag, inAppType }) => {
+export const notifyUser = async ({ userId, actorId, title, body, url, tag, inAppType }) => {
   if (!userId) return;
+  if (actorId) {
+    const [recipient, actor] = await Promise.all([
+      User.findById(userId).select("blockedUsers mutedUsers"),
+      User.findById(actorId).select("blockedUsers"),
+    ]);
+    if (!recipient || !actor) return;
+    const recipientId = recipient._id.toString();
+    const actorUserId = actor._id.toString();
+    const blockedByRecipient = recipient.blockedUsers.some(
+      (id) => id.toString() === actorUserId
+    );
+    const blockedByActor = actor.blockedUsers.some(
+      (id) => id.toString() === recipientId
+    );
+    const mutedByRecipient = recipient.mutedUsers.some(
+      (id) => id.toString() === actorUserId
+    );
+    if (blockedByRecipient || blockedByActor || mutedByRecipient) return;
+  }
   if (inAppType) {
     await Notification.create({
       recipient: userId,
+      actor: actorId || null,
       title,
       body,
       url,

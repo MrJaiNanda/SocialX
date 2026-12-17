@@ -16,6 +16,8 @@ const commentSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     text: { type: String, default: "", maxlength: 280 },
     media: { type: mediaSchema, default: null },
+    isEdited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -27,8 +29,20 @@ const postSchema = new mongoose.Schema(
     media: { type: mediaSchema, default: null },
     likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     comments: [commentSchema],
+    hashtags: {
+      type: [{ type: String, lowercase: true, trim: true, maxlength: 50 }],
+      default: [],
+    },
+    mentions: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: [],
+    },
+    isEdited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
+
+postSchema.index({ hashtags: 1 });
 
 export default mongoose.model("Post", postSchema);

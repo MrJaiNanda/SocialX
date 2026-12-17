@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "../components/Avatar.jsx";
 import PostCard from "../components/PostCard.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
+import ReportModal from "../components/ReportModal.jsx";
 import { preparePhoto } from "../utils/media.js";
 
 export default function Profile() {
@@ -13,6 +14,12 @@ export default function Profile() {
 
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [savedPosts, setSavedPosts] = useState([]);
+  const [activeTab, setActiveTab] = useState("posts");
+  const [savedPage, setSavedPage] = useState(1);
+  const [savedHasMore, setSavedHasMore] = useState(false);
+  const [loadingSavedPosts, setLoadingSavedPosts] = useState(false);
+  const [savedPostsError, setSavedPostsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -25,9 +32,19 @@ export default function Profile() {
   const [photoUploadProgress, setPhotoUploadProgress] = useState(0);
   const [savingFollow, setSavingFollow] = useState(false);
   const [followError, setFollowError] = useState("");
+  const [moderationError, setModerationError] = useState("");
+  const [moderationAction, setModerationAction] = useState("");
+  const [reportAccount, setReportAccount] = useState(false);
 
   const isOwnProfile =
     user && user.username?.toLowerCase() === username?.toLowerCase();
+
+  useEffect(() => {
+    setActiveTab("posts");
+    setSavedPosts([]);
+    setSavedPage(1);
+    setSavedHasMore(false);
+  }, [username]);
 
   useEffect(() => {
     if (!photoPreview) return undefined;
@@ -52,6 +69,32 @@ export default function Profile() {
 
   const handlePostDeleted = (postId) => {
     setPosts((prev) => prev.filter((p) => p._id !== postId));
+    setSavedPosts((prev) => prev.filter((p) => p._id !== postId));
+  };
+
+  const handleBookmarkChanged = (postId, isBookmarked) => {
+    if (!isBookmarked) {
+      setSavedPosts((current) => current.filter((savedPost) => savedPost._id !== postId));
+    }
+  };
+
+  const loadSavedPosts = async (page = 1) => {
+    setLoadingSavedPosts(true);
+    setSavedPostsError("");
+    try {
+      const { data } = await api.get("/users/me/bookmarks", {
+        params: { page, limit: 20 },
+      });
+      setSavedPosts((current) => page === 1 ? data.posts : [...current, ...data.posts]);
+      setSavedPage(data.page);
+      setSavedHasMore(data.hasMore);
+    } catch (requestError) {
+      setSavedPostsError(
+        requestError.response?.data?.message || "Could not load your saved posts."
+      );
+    } finally {
+      setLoadingSavedPosts(false);
+    }
   };
 
   const handleSaveBio = async () => {
@@ -137,6 +180,47 @@ export default function Profile() {
     }
   };
 
+  const handleProfileModeration = async (action) => {
+    if (!profile?._id || moderationAction) return;
+    if (action === "block" && !profile.isBlocked &&
+      !window.confirm(`Block @${profile.username}?`)) return;
+    setModerationAction(action);
+    setModerationError("");
+    try {
+      const { data } = await api.post(`/users/${profile._id}/${action}`);
+      const isBlocked = action === "block" ? data.isBlocked : profile.isBlocked;
+      const isMuted = action === "mute" ? data.isMuted : profile.isMuted;
+      setProfile((current) => ({
+        ...current,
+        isBlocked,
+        isMuted,
+        isFollowing: isBlocked ? false : current.isFollowing,
+        canMessage: isBlocked ? false : current.canMessage,
+      }));
+      if (action === "block") {
+        if (isBlocked) {
+          setPosts([]);
+        } else {
+          const refreshed = await api.get(`/users/${encodeURIComponent(username)}`);
+          setProfile(refreshed.data.user);
+          setPosts(refreshed.data.posts);
+        }
+      }
+    } catch (requestError) {
+      setModerationError(
+        requestError.response?.data?.message || `Could not ${action} this account.`
+      );
+    } finally {
+      setModerationAction("");
+    }
+  };
+
+  const handleUserHidden = (userId, action) => {
+    if (action !== "block") return;
+    setPosts((current) => current.filter((post) => post.author?._id !== userId));
+    setSavedPosts((current) => current.filter((post) => post.author?._id !== userId));
+  };
+
   if (loading) return <p className="text-center text-subtext py-10">Loading profile...</p>;
   if (error) return <p className="text-center text-accent py-10">{error}</p>;
 
@@ -189,7 +273,7 @@ export default function Profile() {
                 )}
               </div>
             )}
-            {user && !isOwnProfile && (
+            {user && !isOwnProfile && !profile.isBlocked && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -216,10 +300,48 @@ export default function Profile() {
                 )}
               </div>
             )}
+            {user && !isOwnProfile && (
+              <details className="relative mt-3 inline-block">
+                <summary className="cursor-pointer list-none rounded-full border border-border px-4 py-2 text-sm font-semibold text-subtext hover:bg-muted">
+                  Account options
+                </summary>
+                <div className="absolute left-0 z-20 mt-1 flex min-w-44 flex-col rounded-xl border border-border bg-surface p-1 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => void handleProfileModeration("mute")}
+                    disabled={Boolean(moderationAction)}
+                    className="rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-muted disabled:opacity-50"
+                  >
+                    {moderationAction === "mute" ? "Saving..." : profile.isMuted ? "Unmute account" : "Mute account"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleProfileModeration("block")}
+                    disabled={Boolean(moderationAction)}
+                    className="rounded-lg px-3 py-2 text-left text-sm text-accent hover:bg-muted disabled:opacity-50"
+                  >
+                    {moderationAction === "block" ? "Saving..." : profile.isBlocked ? "Unblock account" : "Block account"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportAccount(true)}
+                    className="rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-muted"
+                  >
+                    Report account
+                  </button>
+                </div>
+              </details>
+            )}
           </div>
         </div>
         {photoError && <p role="alert" className="text-sm text-accent mt-3">{photoError}</p>}
         {followError && <p role="alert" className="text-sm text-accent mt-3">{followError}</p>}
+        {moderationError && <p role="alert" className="text-sm text-accent mt-3">{moderationError}</p>}
+        {profile.isBlocked && (
+          <p role="status" className="mt-3 text-sm text-subtext">
+            You blocked this account. Manage blocked accounts in Settings.
+          </p>
+        )}
 
         {editingBio ? (
           <div className="mt-4">
@@ -260,15 +382,76 @@ export default function Profile() {
         )}
       </div>
 
-      <h2 className="text-sm font-semibold text-subtext uppercase tracking-wide mb-3">Posts</h2>
+      <div className="mb-4 flex gap-2 border-b border-border" role="tablist" aria-label="Profile posts">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "posts"}
+          onClick={() => setActiveTab("posts")}
+          className={`border-b-2 px-4 py-2 text-sm font-semibold ${
+            activeTab === "posts" ? "border-brand text-brand" : "border-transparent text-subtext"
+          }`}
+        >
+          Posts
+        </button>
+        {isOwnProfile && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "saved"}
+            onClick={() => {
+              setActiveTab("saved");
+              if (!savedPosts.length && !loadingSavedPosts) void loadSavedPosts(1);
+            }}
+            className={`border-b-2 px-4 py-2 text-sm font-semibold ${
+              activeTab === "saved" ? "border-brand text-brand" : "border-transparent text-subtext"
+            }`}
+          >
+            Saved
+          </button>
+        )}
+      </div>
 
-      {posts.length === 0 && (
-        <p className="text-center text-subtext py-10">No posts yet.</p>
+      {activeTab === "posts" ? (
+        posts.length === 0 ? (
+          <p className="text-center text-subtext py-10">No posts yet.</p>
+        ) : posts.map((post) => (
+          <PostCard key={post._id} post={post} onPostDeleted={handlePostDeleted} onBookmarkChanged={handleBookmarkChanged} onUserHidden={handleUserHidden} />
+        ))
+      ) : (
+        <>
+          {loadingSavedPosts && savedPosts.length === 0 && (
+            <p className="py-10 text-center text-subtext">Loading saved posts...</p>
+          )}
+          {savedPostsError && <p role="alert" className="py-4 text-center text-accent">{savedPostsError}</p>}
+          {!loadingSavedPosts && !savedPostsError && savedPosts.length === 0 && (
+            <p className="py-10 text-center text-subtext">You haven’t saved any posts yet.</p>
+          )}
+          {savedPosts.map((post) => (
+            <PostCard key={post._id} post={post} onPostDeleted={handlePostDeleted} onBookmarkChanged={handleBookmarkChanged} onUserHidden={handleUserHidden} />
+          ))}
+          {savedHasMore && (
+            <button
+              type="button"
+              onClick={() => void loadSavedPosts(savedPage + 1)}
+              disabled={loadingSavedPosts}
+              className="mx-auto mb-6 block rounded-full border border-border px-5 py-2 text-sm font-semibold text-brand disabled:opacity-50"
+            >
+              {loadingSavedPosts ? "Loading..." : "Load more saved posts"}
+            </button>
+          )}
+          {loadingSavedPosts && savedPosts.length > 0 && (
+            <p role="status" className="pb-4 text-center text-sm text-subtext">Loading more saved posts...</p>
+          )}
+        </>
       )}
-
-      {posts.map((post) => (
-        <PostCard key={post._id} post={post} onPostDeleted={handlePostDeleted} />
-      ))}
+      {reportAccount && (
+        <ReportModal
+          targetType="user"
+          targetId={profile._id}
+          onClose={() => setReportAccount(false)}
+        />
+      )}
     </div>
   );
 }

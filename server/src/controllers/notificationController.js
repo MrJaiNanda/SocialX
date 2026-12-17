@@ -1,6 +1,7 @@
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
 import { getPushPublicKey } from "../services/pushNotifications.js";
+import { getVisibilityRestrictions } from "../services/moderation.js";
 
 const PUSH_ENDPOINT_HOSTS = new Set([
   "fcm.googleapis.com",
@@ -19,10 +20,16 @@ export const getRecentInAppNotifications = async (req, res) => {
   }
 
   try {
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    if (!restrictions) return res.status(404).json({ message: "User not found." });
     res.set("Cache-Control", "no-store");
     const notifications = await Notification.find({
       recipient: req.userId,
       createdAt: { $gt: after },
+      $or: [
+        { actor: null },
+        { actor: { $nin: restrictions.blockedIds } },
+      ],
     })
       .sort({ createdAt: 1, _id: 1 })
       .limit(20)

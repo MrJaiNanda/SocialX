@@ -98,6 +98,7 @@ test("media schemas accept Cloudinary metadata and legacy fields", async () => {
     email: "media-user@example.invalid",
     password: "already-hashed",
     profilePhoto: cloudPhoto,
+    savedPosts: [new mongoose.Types.ObjectId()],
   });
   const message = new Message({
     conversation: new mongoose.Types.ObjectId(),
@@ -106,4 +107,5 @@ test("media schemas accept Cloudinary metadata and legacy fields", async () => {
   });
 
   await Promise.all([post.validate(), user.validate(), message.validate()]);
+  assert.equal(user.savedPosts.length, 1);
 });
