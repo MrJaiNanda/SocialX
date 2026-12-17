@@ -1,5 +1,7 @@
 import jwt from "jsonwebtoken";
 
+export const verifyAuthToken = (token) => jwt.verify(token, process.env.JWT_SECRET);
+
 // Protects routes that require the user to be logged in.
 // Expects a header: Authorization: Bearer <token>
 export const requireAuth = (req, res, next) => {
@@ -12,7 +14,7 @@ export const requireAuth = (req, res, next) => {
   const token = authHeader.split(" ")[1];
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyAuthToken(token);
     req.userId = decoded.userId; // Attach the user's id to the request for later use
     next();
   } catch (error) {
@@ -28,7 +30,7 @@ export const optionalAuth = (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(authHeader.split(" ")[1], process.env.JWT_SECRET);
+    const decoded = verifyAuthToken(authHeader.split(" ")[1]);
     req.userId = decoded.userId;
     next();
   } catch {

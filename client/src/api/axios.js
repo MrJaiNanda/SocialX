@@ -1,5 +1,19 @@
 import axios from "axios";
 
+let handleAuthFailure = null;
+let authFailureHandled = false;
+
+export const registerAuthFailureHandler = (handler) => {
+  handleAuthFailure = handler;
+  return () => {
+    if (handleAuthFailure === handler) handleAuthFailure = null;
+  };
+};
+
+export const resetAuthFailureGuard = () => {
+  authFailureHandled = false;
+};
+
 // One shared axios instance for the whole app.
 // The base URL points at our Express API (see .env -> VITE_API_URL).
 const configuredApiUrl = import.meta.env.VITE_API_URL;
@@ -22,5 +36,31 @@ api.interceptors.request.use((config) => {
   }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (!error.response) {
+      if (error.code !== "ERR_CANCELED") {
+        error.userMessage = "Unable to reach SocialX. Check your connection and try again.";
+      }
+      return Promise.reject(error);
+    }
+
+    if (error.response.status === 401) {
+      const requestUrl = error.config?.url || "";
+      const isAuthEntryPoint =
+        /\/auth\/(?:login|register|refresh|forgot-password|reset-password)(?:[?#]|$)/i.test(requestUrl);
+      if (!isAuthEntryPoint && !authFailureHandled) {
+        authFailureHandled = true;
+        localStorage.removeItem("socialx_token");
+        handleAuthFailure?.();
+      }
+      error.userMessage = "Your session expired. Please log in again.";
+    }
+
+    return Promise.reject(error);
+  }
+);
 
 export default api;

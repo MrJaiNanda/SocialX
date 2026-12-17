@@ -1,4 +1,5 @@
 import express from "express";
+import { createServer } from "http";
 import cors from "cors";
 import dotenv from "dotenv";
 import path from "path";
@@ -11,6 +12,7 @@ import gifRoutes from "./routes/gifRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
+import { initializeSocket } from "./socket/index.js";
 
 // Load .env from the server/ folder explicitly. Without an explicit path,
 // dotenv only looks in process.cwd() — the folder you happened to run the
@@ -27,6 +29,7 @@ if (!process.env.MONGO_URI) {
 }
 
 const app = express();
+const httpServer = createServer(app);
 
 // --- Middleware ---
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
@@ -50,5 +53,6 @@ app.use((req, res) => res.status(404).json({ message: "Route not found." }));
 const PORT = process.env.PORT || 5000;
 
 connectDB().then(() => {
-  app.listen(PORT, () => console.log(`SocialX API running on http://localhost:${PORT}`));
+  initializeSocket(httpServer);
+  httpServer.listen(PORT, () => console.log(`SocialX API running on http://localhost:${PORT}`));
 });

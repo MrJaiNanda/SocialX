@@ -1,16 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios.js";
+import { useSocket } from "../context/SocketContext.jsx";
 
 const DISMISS_AFTER_MS = 7000;
 
 export default function InAppNotifications() {
   const navigate = useNavigate();
+  const { socket, connected } = useSocket();
   const [notifications, setNotifications] = useState([]);
   const cursor = useRef(null);
   const seenIds = useRef(new Set());
   const dismissTimers = useRef(new Map());
   const pollErrorLogged = useRef(false);
+
+  const showNotifications = (incomingNotifications) => {
+    const freshNotifications = incomingNotifications.filter((notification) => {
+      if (!notification?._id || seenIds.current.has(notification._id)) return false;
+      seenIds.current.add(notification._id);
+      return true;
+    });
+
+    if (seenIds.current.size > 200) {
+      seenIds.current = new Set([...seenIds.current].slice(-100));
+    }
+
+    if (!freshNotifications.length) return;
+    setNotifications((current) => [...freshNotifications.reverse(), ...current].slice(0, 4));
+    freshNotifications.forEach((notification) => {
+      const timer = setTimeout(() => {
+        dismissTimers.current.delete(notification._id);
+        setNotifications((current) => current.filter((item) => item._id !== notification._id));
+      }, DISMISS_AFTER_MS);
+      dismissTimers.current.set(notification._id, timer);
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -28,28 +52,7 @@ export default function InAppNotifications() {
           : data.serverTime;
         cursor.current = new Date(Date.parse(nextCursor) - 1000).toISOString();
         pollErrorLogged.current = false;
-        const freshNotifications = data.notifications.filter((notification) => {
-          if (seenIds.current.has(notification._id)) return false;
-          seenIds.current.add(notification._id);
-          return true;
-        });
-
-        if (seenIds.current.size > 200) {
-          seenIds.current = new Set([...seenIds.current].slice(-100));
-        }
-
-        if (freshNotifications.length) {
-          setNotifications((current) => [...freshNotifications.reverse(), ...current].slice(0, 4));
-          freshNotifications.forEach((notification) => {
-            const timer = setTimeout(() => {
-              dismissTimers.current.delete(notification._id);
-              setNotifications((current) =>
-                current.filter((item) => item._id !== notification._id)
-              );
-            }, DISMISS_AFTER_MS);
-            dismissTimers.current.set(notification._id, timer);
-          });
-        }
+        showNotifications(data.notifications);
       } catch (error) {
         if (active && !pollErrorLogged.current) {
           console.error(
@@ -62,13 +65,21 @@ export default function InAppNotifications() {
     };
 
     void poll();
-    const intervalId = setInterval(() => void poll(), 10_000);
+    const handleNotification = (notification) => showNotifications([notification]);
+    socket?.on("notification:new", handleNotification);
+    socket?.on("connect", poll);
+    const fallbackInterval = connected ? null : window.setInterval(() => void poll(), 30_000);
     return () => {
       active = false;
-      clearInterval(intervalId);
+      if (fallbackInterval) window.clearInterval(fallbackInterval);
+      socket?.off("notification:new", handleNotification);
+      socket?.off("connect", poll);
+    };
+  }, [socket, connected]);
+
+  useEffect(() => () => {
       dismissTimers.current.forEach(clearTimeout);
       dismissTimers.current.clear();
-    };
   }, []);
 
   const dismiss = (id) => {

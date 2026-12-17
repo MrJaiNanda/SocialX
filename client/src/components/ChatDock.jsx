@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import { createMediaFormData, prepareAudio } from "../utils/media.js";
 
 export default function ChatDock() {
   const { user } = useAuth();
+  const { socket, connected, onlineUserIds } = useSocket();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -16,6 +18,8 @@ export default function ChatDock() {
   const [selectedUsername, setSelectedUsername] = useState("");
   const [peer, setPeer] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [conversationId, setConversationId] = useState("");
+  const [typingUserId, setTypingUserId] = useState("");
   const [text, setText] = useState("");
   const [media, setMedia] = useState(null);
   const [error, setError] = useState("");
@@ -27,6 +31,8 @@ export default function ChatDock() {
   const chunks = useRef([]);
   const stopTimer = useRef(null);
   const messagesEnd = useRef(null);
+  const typingStopTimer = useRef(null);
+  const typingClearTimer = useRef(null);
 
   const loadConversations = async () => {
     try {
@@ -42,6 +48,7 @@ export default function ChatDock() {
     try {
       const response = await api.get(`/chats/${encodeURIComponent(username)}`);
       setPeer(response.data.conversation.peer);
+      setConversationId(response.data.conversation._id);
       setMessages(response.data.messages);
       setError("");
       void loadConversations();
@@ -53,9 +60,17 @@ export default function ChatDock() {
   useEffect(() => {
     if (!user) return undefined;
     void loadConversations();
-    const interval = setInterval(() => void loadConversations(), 5000);
-    return () => clearInterval(interval);
   }, [user]);
+
+  useEffect(() => {
+    if (!user || connected) return undefined;
+    const sync = () => {
+      void loadConversations();
+      if (open && !minimized && selectedUsername) void loadChat(selectedUsername);
+    };
+    const interval = window.setInterval(sync, 30_000);
+    return () => window.clearInterval(interval);
+  }, [user, connected, open, minimized, selectedUsername]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -79,16 +94,81 @@ export default function ChatDock() {
       setMinimized(false);
       setSelectedUsername(username);
       void loadChat(username);
+    } else {
+      setConversationId("");
     }
   }, [location.pathname]);
 
   useEffect(() => {
-    if (open && !minimized && selectedUsername) {
-      void loadChat(selectedUsername);
-      const interval = setInterval(() => void loadChat(selectedUsername), 5000);
-      return () => clearInterval(interval);
-    }
-  }, [open, minimized, selectedUsername]);
+    if (!socket || !conversationId) return undefined;
+    const joinConversation = () => socket.emit("conversation:join", conversationId);
+    joinConversation();
+    socket.on("connect", joinConversation);
+    return () => {
+      socket.off("connect", joinConversation);
+      socket.emit("conversation:leave", conversationId);
+    };
+  }, [socket, conversationId]);
+
+  useEffect(() => {
+    if (!socket || !user) return undefined;
+
+    const handleNewMessage = ({ conversationId: incomingConversationId, message } = {}) => {
+      if (!message?._id) return;
+      const activeChat = incomingConversationId === conversationId &&
+        open &&
+        !minimized &&
+        selectedUsername === message.sender?.username;
+      if (activeChat) {
+        setMessages((current) => current.some((item) => item._id === message._id)
+          ? current
+          : [...current, message]);
+        void loadChat(selectedUsername);
+      } else {
+        void loadConversations();
+      }
+    };
+    const handleReadReceipt = ({ conversationId: readConversationId, readerId, messageIds = [] } = {}) => {
+      if (readConversationId !== conversationId || !readerId) return;
+      const readIds = new Set(messageIds.map(String));
+      setMessages((current) => current.map((message) => readIds.has(String(message._id))
+        ? { ...message, readBy: [...new Set([...(message.readBy || []).map(String), String(readerId)])] }
+        : message));
+    };
+    const handleTypingStart = ({ conversationId: typingConversationId, userId } = {}) => {
+      if (typingConversationId !== conversationId || !userId) return;
+      setTypingUserId(String(userId));
+      window.clearTimeout(typingClearTimer.current);
+      typingClearTimer.current = window.setTimeout(() => setTypingUserId(""), 3000);
+    };
+    const handleTypingStop = ({ conversationId: typingConversationId, userId } = {}) => {
+      if (typingConversationId !== conversationId || !userId) return;
+      setTypingUserId("");
+      window.clearTimeout(typingClearTimer.current);
+    };
+    const syncAfterReconnect = () => {
+      void loadConversations();
+      if (conversationId && open && !minimized && selectedUsername) {
+        socket.emit("conversation:join", conversationId);
+        void loadChat(selectedUsername);
+      }
+    };
+
+    socket.on("message:new", handleNewMessage);
+    socket.on("message:read", handleReadReceipt);
+    socket.on("typing:start", handleTypingStart);
+    socket.on("typing:stop", handleTypingStop);
+    socket.on("connect", syncAfterReconnect);
+
+    return () => {
+      socket.off("message:new", handleNewMessage);
+      socket.off("message:read", handleReadReceipt);
+      socket.off("typing:start", handleTypingStart);
+      socket.off("typing:stop", handleTypingStop);
+      socket.off("connect", syncAfterReconnect);
+      window.clearTimeout(typingClearTimer.current);
+    };
+  }, [socket, user, conversationId, open, minimized, selectedUsername]);
 
   useEffect(() => {
     messagesEnd.current?.scrollIntoView({ behavior: "smooth" });
@@ -101,10 +181,12 @@ export default function ChatDock() {
 
   const chooseConversation = (conversation) => {
     setSelectedUsername(conversation.peer.username);
+    setConversationId("");
     setMessages([]);
     setPeer(conversation.peer);
     setMedia(null);
     setMinimized(false);
+    void loadChat(conversation.peer.username);
   };
 
   const sendMessage = async (event) => {
@@ -113,6 +195,9 @@ export default function ChatDock() {
     if (!text.trim() && !media) return;
     setSending(true);
     setError("");
+    if (typingStopTimer.current) window.clearTimeout(typingStopTimer.current);
+    if (conversationId) socket?.emit("typing:stop", conversationId);
+    setTypingUserId("");
     try {
       const response = await api.post(
         `/chats/${encodeURIComponent(selectedUsername)}/messages`,
@@ -198,6 +283,8 @@ export default function ChatDock() {
 
   useEffect(() => () => {
     if (stopTimer.current) clearTimeout(stopTimer.current);
+    if (typingStopTimer.current) window.clearTimeout(typingStopTimer.current);
+    if (typingClearTimer.current) window.clearTimeout(typingClearTimer.current);
     if (recorder.current?.state === "recording") recorder.current.stop();
   }, []);
 
@@ -230,7 +317,7 @@ export default function ChatDock() {
                   <h2 className="font-bold text-ink">Chats</h2>
                   <button type="button" onClick={() => { setMedia(null); setMinimized(true); }} aria-label="Minimize chats" className="h-8 w-8 rounded-full text-subtext hover:bg-muted">−</button>
                 </div>
-                <ChatList conversations={conversations} selectedUsername={selectedUsername} onChoose={chooseConversation} />
+                <ChatList conversations={conversations} selectedUsername={selectedUsername} onlineUserIds={onlineUserIds} onChoose={chooseConversation} />
               </div>
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-3">
@@ -239,7 +326,10 @@ export default function ChatDock() {
                       <Avatar username={peer.username} color={peer.avatarColor} profilePhoto={peer.profilePhoto} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-ink">{peer.displayName || peer.username}</p>
-                        <p className="truncate text-xs text-subtext">@{peer.username}</p>
+                        <p className="flex items-center gap-1.5 truncate text-xs text-subtext">
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${onlineUserIds.has(String(peer._id)) ? "bg-emerald-500" : "bg-subtext/40"}`} />
+                          {onlineUserIds.has(String(peer._id)) ? "Online" : `@${peer.username}`}
+                        </p>
                       </div>
                     </>
                   ) : (
@@ -251,6 +341,9 @@ export default function ChatDock() {
                 {selectedUsername ? (
                   <>
                     <div className="flex-1 overflow-y-auto px-4 py-4">
+                      {typingUserId && typingUserId !== String(user.id || user._id) && (
+                        <p role="status" className="mb-2 text-xs text-subtext">{peer?.displayName || peer?.username} is typing…</p>
+                      )}
                       {messages.length === 0 && <p className="py-12 text-center text-sm text-subtext">Start the conversation.</p>}
                       {messages.map((message) => {
                         const own = message.sender._id === user.id || message.sender._id === user._id;
@@ -261,6 +354,9 @@ export default function ChatDock() {
                               {message.media && <div className={message.text ? "mt-2" : ""}><MediaAttachment media={message.media} /></div>}
                               <p className={`mt-1 text-[10px] ${own ? "text-white/70" : "text-subtext"}`}>
                                 {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                {own && message.readBy?.some((readerId) => String(readerId?._id || readerId) === String(peer?._id)) && (
+                                  <span className="ml-1.5">Seen</span>
+                                )}
                               </p>
                               {own && (
                                 <button
@@ -283,7 +379,22 @@ export default function ChatDock() {
                       {error && <p role="alert" className="mb-2 text-xs text-accent">{error}</p>}
                       {media && <MediaAttachment media={media} />}
                       <div className="flex items-end gap-2">
-                        <textarea value={text} onChange={(event) => setText(event.target.value.slice(0, 2000))}
+                        <textarea value={text} onChange={(event) => {
+                          const nextText = event.target.value.slice(0, 2000);
+                          setText(nextText);
+                          if (conversationId && socket?.connected) {
+                            if (nextText.trim()) {
+                              socket.emit("typing:start", conversationId);
+                              window.clearTimeout(typingStopTimer.current);
+                              typingStopTimer.current = window.setTimeout(
+                                () => socket.emit("typing:stop", conversationId),
+                                1400
+                              );
+                            } else {
+                              socket.emit("typing:stop", conversationId);
+                            }
+                          }
+                        }}
                           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) sendMessage(event); }}
                           rows={1} placeholder="Write a message..."
                           className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border border-border bg-muted px-3 py-2 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand" />
@@ -303,7 +414,7 @@ export default function ChatDock() {
                   </>
                 ) : (
                   <div className="flex-1 overflow-y-auto p-3 sm:hidden">
-                    <ChatList conversations={conversations} selectedUsername={selectedUsername} onChoose={chooseConversation} />
+                    <ChatList conversations={conversations} selectedUsername={selectedUsername} onlineUserIds={onlineUserIds} onChoose={chooseConversation} />
                   </div>
                 )}
               </div>
@@ -315,7 +426,7 @@ export default function ChatDock() {
   );
 }
 
-function ChatList({ conversations, selectedUsername, onChoose }) {
+function ChatList({ conversations, selectedUsername, onlineUserIds, onChoose }) {
   if (!conversations.length) {
     return <p className="px-4 py-8 text-center text-sm text-subtext">No chats yet. Follow someone back to start chatting.</p>;
   }
@@ -326,7 +437,10 @@ function ChatList({ conversations, selectedUsername, onChoose }) {
           className={`mb-1 flex w-full items-center gap-3 rounded-xl p-3 text-left ${selectedUsername === conversation.peer.username ? "bg-brand-light" : "hover:bg-muted"}`}>
           <Avatar username={conversation.peer.username} color={conversation.peer.avatarColor} profilePhoto={conversation.peer.profilePhoto} size="sm" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-ink">{conversation.peer.displayName || conversation.peer.username}</span>
+            <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-ink">
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${onlineUserIds.has(String(conversation.peer._id)) ? "bg-emerald-500" : "bg-subtext/40"}`} />
+              {conversation.peer.displayName || conversation.peer.username}
+            </span>
             <span className="block truncate text-xs text-subtext">{conversation.lastMessage || "Start a conversation"}</span>
           </span>
           {conversation.unreadCount > 0 && (

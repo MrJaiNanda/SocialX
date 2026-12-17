@@ -1,6 +1,7 @@
 import { sendNotification, setVapidDetails } from "web-push";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
+import { emitToUser } from "../socket/index.js";
 
 const isConfigured = () =>
   Boolean(
@@ -102,7 +103,7 @@ export const notifyUser = async ({ userId, actorId, title, body, url, tag, inApp
     if (blockedByRecipient || blockedByActor || mutedByRecipient) return;
   }
   if (inAppType) {
-    await Notification.create({
+    const notification = await Notification.create({
       recipient: userId,
       actor: actorId || null,
       title,
@@ -110,6 +111,15 @@ export const notifyUser = async ({ userId, actorId, title, body, url, tag, inApp
       url,
       tag,
       type: inAppType,
+    });
+    emitToUser(userId, "notification:new", {
+      _id: notification._id,
+      title: notification.title,
+      body: notification.body,
+      url: notification.url,
+      tag: notification.tag,
+      type: notification.type,
+      createdAt: notification.createdAt,
     });
   }
   if (!configureWebPush()) return;

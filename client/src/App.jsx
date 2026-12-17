@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 import Navbar from "./components/Navbar.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import Feed from "./pages/Feed.jsx";
@@ -11,13 +11,40 @@ import Search from "./pages/Search.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import InAppNotifications from "./components/InAppNotifications.jsx";
 import ChatDock from "./components/ChatDock.jsx";
+import NetworkStatusBanner from "./components/NetworkStatusBanner.jsx";
+import PwaUpdateToast from "./components/PwaUpdateToast.jsx";
 
 export default function App() {
-  const { user } = useAuth();
+  const { user, sessionNotice, dismissSessionNotice } = useAuth();
 
   return (
     <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
       <Navbar />
+      <NetworkStatusBanner />
+      <PwaUpdateToast />
+      {sessionNotice && (
+        <div
+          role="alert"
+          className="fixed bottom-24 left-1/2 z-[80] flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-ink shadow-lg sm:bottom-5"
+        >
+          <span className="min-w-0 flex-1">{sessionNotice}</span>
+          <Link
+            to="/login"
+            onClick={dismissSessionNotice}
+            className="shrink-0 font-semibold text-brand hover:underline"
+          >
+            Log in
+          </Link>
+          <button
+            type="button"
+            onClick={dismissSessionNotice}
+            aria-label="Dismiss session notice"
+            className="shrink-0 rounded-full px-2 py-1 text-subtext hover:bg-muted"
+          >
+            ×
+          </button>
+        </div>
+      )}
       {user && <InAppNotifications />}
       {user && <ChatDock />}
       <Routes>

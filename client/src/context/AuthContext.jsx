@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import api from "../api/axios.js";
+import api, {
+  registerAuthFailureHandler,
+  resetAuthFailureGuard,
+} from "../api/axios.js";
 
 const AuthContext = createContext(null);
 
@@ -8,6 +11,12 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true); // true while we check for a saved session
+  const [sessionNotice, setSessionNotice] = useState("");
+
+  useEffect(() => registerAuthFailureHandler(() => {
+    setUser(null);
+    setSessionNotice("Your session expired. Please log in again.");
+  }), []);
 
   // On first load, if there's a saved token, ask the API who it belongs to.
   useEffect(() => {
@@ -27,6 +36,8 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const res = await api.post("/auth/login", { email, password });
     localStorage.setItem("socialx_token", res.data.token);
+    resetAuthFailureGuard();
+    setSessionNotice("");
     setUser(res.data.user);
     return res.data.user;
   };
@@ -34,6 +45,8 @@ export function AuthProvider({ children }) {
   const register = async (username, email, password) => {
     const res = await api.post("/auth/register", { username, email, password });
     localStorage.setItem("socialx_token", res.data.token);
+    resetAuthFailureGuard();
+    setSessionNotice("");
     setUser(res.data.user);
   };
 
@@ -57,11 +70,24 @@ export function AuthProvider({ children }) {
       console.error("Could not clean up push notifications during logout:", error);
     }
     localStorage.removeItem("socialx_token");
+    resetAuthFailureGuard();
+    setSessionNotice("");
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        setUser,
+        loading,
+        sessionNotice,
+        dismissSessionNotice: () => setSessionNotice(""),
+        login,
+        register,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

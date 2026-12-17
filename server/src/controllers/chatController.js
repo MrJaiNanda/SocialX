@@ -6,6 +6,7 @@ import { getUploadDetails } from "../middleware/upload.js";
 import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
 import { cleanMedia, isValidMedia, parseMediaPayload } from "../services/mediaPayload.js";
 import { getVisibilityRestrictions, usersAreBlocked } from "../services/moderation.js";
+import { emitToUser } from "../socket/index.js";
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -106,10 +107,22 @@ export const getConversation = async (req, res) => {
       });
     }
 
-    await Message.updateMany(
-      { conversation: conversation._id, sender: { $ne: req.userId }, readBy: { $ne: req.userId } },
-      { $addToSet: { readBy: req.userId } }
-    );
+    const unreadMessageIds = await Message.find({
+      conversation: conversation._id,
+      sender: { $ne: req.userId },
+      readBy: { $ne: req.userId },
+    }).distinct("_id");
+    if (unreadMessageIds.length) {
+      await Message.updateMany(
+        { _id: { $in: unreadMessageIds } },
+        { $addToSet: { readBy: req.userId } }
+      );
+      emitToUser(target._id, "message:read", {
+        conversationId: conversation._id.toString(),
+        readerId: req.userId,
+        messageIds: unreadMessageIds.map((id) => id.toString()),
+      });
+    }
 
     const messages = await Message.find({ conversation: conversation._id })
       .sort({ createdAt: 1 })
@@ -210,6 +223,10 @@ export const sendMessage = async (req, res) => {
       "sender",
       "username displayName avatarColor profilePhoto"
     );
+    emitToUser(target._id, "message:new", {
+      conversationId: conversation._id.toString(),
+      message: populated,
+    });
     void notifyUser({
       userId: target._id,
       actorId: viewer._id.toString(),
