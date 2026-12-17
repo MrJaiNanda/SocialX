@@ -64,8 +64,12 @@ Set the three Cloudinary variables in `server/.env` for local development and
 in the deployed backend environment before enabling uploads. The Cloudinary
 secret must never be exposed in frontend environment variables.
 Configure the SMTP variables locally and on the deployed backend to enable
-password resets. Reset codes expire after 10 minutes, can only be used once,
-allow five attempts, and can be requested once per minute per account.
+password resets. Render Free services block outbound SMTP on ports 25, 465,
+and 587, so signup email over SMTP requires a host/plan that permits outbound
+SMTP (a provider offering port 2525 may work); Gmail's standard SMTP ports are
+blocked there. Alternatively, use Resend with a verified sender domain. Reset
+codes expire after 10 minutes, can only be used once, allow five attempts, and
+can be requested once per minute per account.
 Generate push keys with `npx web-push generate-vapid-keys`, keep the private
 key only in the backend environment, and configure all three VAPID variables
 locally and on the deployed backend to enable phone/desktop notifications.

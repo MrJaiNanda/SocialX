@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import net from "node:net";
 import mongoose from "mongoose";
 import Notification from "../src/models/Notification.js";
 import PendingSignup from "../src/models/PendingSignup.js";
@@ -209,6 +210,96 @@ test("signup OTP defaults to SMTP even when a Resend API key exists", async () =
       SMTP_FROM: previousSmtpFrom,
       NODE_ENV: previousNodeEnv,
     })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("signup OTP sends through the configured SMTP transport", async () => {
+  const previousEnvironment = Object.fromEntries(
+    [
+      "EMAIL_PROVIDER",
+      "RESEND_API_KEY",
+      "EMAIL_FROM",
+      "SMTP_HOST",
+      "SMTP_PORT",
+      "SMTP_SECURE",
+      "SMTP_USER",
+      "SMTP_PASS",
+      "SMTP_FROM",
+      "NODE_ENV",
+    ].map((key) => [key, process.env[key]])
+  );
+  let smtpData = "";
+  let dataMode = false;
+  const smtpServer = net.createServer((socket) => {
+    socket.setEncoding("utf8");
+    socket.write("220 socialx-test.local ESMTP ready\r\n");
+    let input = "";
+    socket.on("data", (chunk) => {
+      input += chunk;
+      while (input.includes("\r\n")) {
+        const lineEnd = input.indexOf("\r\n");
+        const line = input.slice(0, lineEnd);
+        input = input.slice(lineEnd + 2);
+        if (dataMode) {
+          if (line === ".") {
+            dataMode = false;
+            socket.write("250 2.0.0 queued\r\n");
+          } else {
+            smtpData += `${line}\n`;
+          }
+          continue;
+        }
+        if (/^EHLO /i.test(line) || /^HELO /i.test(line)) {
+          socket.write("250-socialx-test.local\r\n250 AUTH PLAIN LOGIN\r\n");
+        } else if (/^AUTH PLAIN /i.test(line)) {
+          socket.write("235 2.7.0 authenticated\r\n");
+        } else if (/^AUTH LOGIN/i.test(line)) {
+          socket.write("334 VXNlcm5hbWU6\r\n");
+        } else if (/^(MAIL FROM|RCPT TO):/i.test(line)) {
+          socket.write("250 2.1.0 accepted\r\n");
+        } else if (/^DATA$/i.test(line)) {
+          dataMode = true;
+          socket.write("354 end with <CRLF>.<CRLF>\r\n");
+        } else if (line === "socialx-test-user") {
+          socket.write("334 UGFzc3dvcmQ6\r\n");
+        } else if (line === "socialx-test-password") {
+          socket.write("235 2.7.0 authenticated\r\n");
+        } else if (/^QUIT$/i.test(line)) {
+          socket.write("221 2.0.0 bye\r\n");
+          socket.end();
+        } else {
+          socket.write("250 2.0.0 ok\r\n");
+        }
+      }
+    });
+  });
+
+  try {
+    await new Promise((resolve, reject) => {
+      smtpServer.once("error", reject);
+      smtpServer.listen(0, "127.0.0.1", resolve);
+    });
+    const { port } = smtpServer.address();
+    process.env.EMAIL_PROVIDER = "smtp";
+    process.env.SMTP_HOST = "127.0.0.1";
+    process.env.SMTP_PORT = String(port);
+    process.env.SMTP_SECURE = "false";
+    process.env.SMTP_USER = "socialx-test-user";
+    process.env.SMTP_PASS = "socialx-test-password";
+    process.env.SMTP_FROM = "SocialX Test <noreply@example.invalid>";
+    process.env.NODE_ENV = "production";
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+
+    assert.equal(await sendSignupOtp("signup-user@example.invalid", "654321"), true);
+    assert.match(smtpData, /To: signup-user@example\.invalid/i);
+    assert.match(smtpData, /SocialX verification code is 654321/);
+  } finally {
+    await new Promise((resolve) => smtpServer.close(resolve));
+    for (const [key, value] of Object.entries(previousEnvironment)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
