@@ -1,4 +1,4 @@
-const APP_CACHE = "socialx-app-v1";
+const APP_CACHE = "socialx-app-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -6,6 +6,7 @@ self.addEventListener("install", (event) => {
       cache.addAll([
         "/SocialX/",
         "/SocialX/manifest.webmanifest",
+        "/SocialX/socialx-logo.svg",
         "/SocialX/icons/socialx-192.png",
         "/SocialX/icons/socialx-512.png",
       ])
