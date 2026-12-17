@@ -60,9 +60,11 @@ const hashSignupOtp = (otp, salt) =>
   createHash("sha256").update(salt).update(otp).digest("hex");
 
 export const sendSignupOtp = async (email, otp) => {
-  const resendApiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || process.env.SMTP_FROM;
-  if (resendApiKey) {
+  const provider = process.env.EMAIL_PROVIDER || "smtp";
+  if (provider === "resend") {
+    const resendApiKey = process.env.RESEND_API_KEY;
+    const from = process.env.EMAIL_FROM || process.env.SMTP_FROM;
+    if (!resendApiKey) throw new Error("RESEND_API_KEY must be configured to use Resend.");
     if (!from) throw new Error("EMAIL_FROM or SMTP_FROM must be configured for Resend.");
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -85,6 +87,9 @@ export const sendSignupOtp = async (email, otp) => {
       );
     }
     return true;
+  }
+  if (provider !== "smtp") {
+    throw new Error(`Unsupported email provider "${provider}". Use "smtp" or "resend".`);
   }
 
   const mailer = createMailer();

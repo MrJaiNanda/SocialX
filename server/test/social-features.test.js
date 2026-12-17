@@ -128,12 +128,14 @@ test("signup OTP cooldown applies only while a code remains valid", () => {
 });
 
 test("signup OTP delivery uses the Resend HTTPS API when configured", async () => {
+  const previousProvider = process.env.EMAIL_PROVIDER;
   const previousApiKey = process.env.RESEND_API_KEY;
   const previousEmailFrom = process.env.EMAIL_FROM;
   const previousSmtpFrom = process.env.SMTP_FROM;
   const previousFetch = globalThis.fetch;
   let request;
 
+  process.env.EMAIL_PROVIDER = "resend";
   process.env.RESEND_API_KEY = "test-resend-key";
   process.env.EMAIL_FROM = "SocialX <noreply@example.invalid>";
   delete process.env.SMTP_FROM;
@@ -154,12 +156,62 @@ test("signup OTP delivery uses the Resend HTTPS API when configured", async () =
     });
   } finally {
     globalThis.fetch = previousFetch;
+    if (previousProvider === undefined) delete process.env.EMAIL_PROVIDER;
+    else process.env.EMAIL_PROVIDER = previousProvider;
     if (previousApiKey === undefined) delete process.env.RESEND_API_KEY;
     else process.env.RESEND_API_KEY = previousApiKey;
     if (previousEmailFrom === undefined) delete process.env.EMAIL_FROM;
     else process.env.EMAIL_FROM = previousEmailFrom;
     if (previousSmtpFrom === undefined) delete process.env.SMTP_FROM;
     else process.env.SMTP_FROM = previousSmtpFrom;
+  }
+});
+
+test("signup OTP defaults to SMTP even when a Resend API key exists", async () => {
+  const previousProvider = process.env.EMAIL_PROVIDER;
+  const previousApiKey = process.env.RESEND_API_KEY;
+  const previousEmailFrom = process.env.EMAIL_FROM;
+  const previousSmtpHost = process.env.SMTP_HOST;
+  const previousSmtpPort = process.env.SMTP_PORT;
+  const previousSmtpUser = process.env.SMTP_USER;
+  const previousSmtpPass = process.env.SMTP_PASS;
+  const previousSmtpFrom = process.env.SMTP_FROM;
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousFetch = globalThis.fetch;
+  let fetchCalled = false;
+
+  delete process.env.EMAIL_PROVIDER;
+  process.env.RESEND_API_KEY = "test-resend-key";
+  process.env.NODE_ENV = "production";
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_PORT;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASS;
+  delete process.env.SMTP_FROM;
+  globalThis.fetch = async () => {
+    fetchCalled = true;
+    throw new Error("Resend must not be used by default.");
+  };
+
+  try {
+    assert.equal(await sendSignupOtp("user@example.invalid", "123456"), false);
+    assert.equal(fetchCalled, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of Object.entries({
+      EMAIL_PROVIDER: previousProvider,
+      RESEND_API_KEY: previousApiKey,
+      EMAIL_FROM: previousEmailFrom,
+      SMTP_HOST: previousSmtpHost,
+      SMTP_PORT: previousSmtpPort,
+      SMTP_USER: previousSmtpUser,
+      SMTP_PASS: previousSmtpPass,
+      SMTP_FROM: previousSmtpFrom,
+      NODE_ENV: previousNodeEnv,
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 
