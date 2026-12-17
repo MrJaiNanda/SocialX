@@ -47,6 +47,7 @@ npm run dev              # starts on http://localhost:5000
 - `GIPHY_API_KEY` — a GIPHY API key used by the authenticated GIF search gallery
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` — Cloudinary credentials used for profile photos, post/reply media, and chat attachments
 - `EMAIL_PROVIDER` — signup email provider; defaults to `smtp`. Set to `resend` to opt into Resend HTTPS delivery.
+- `GMAIL_USER`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` — Gmail API credentials used when `EMAIL_PROVIDER=gmail-api`. Configure OAuth credentials with the `https://www.googleapis.com/auth/gmail.send` scope; this sends over HTTPS and works where SMTP egress is blocked.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP settings for signup verification and password-reset emails. For Gmail, use `smtp.gmail.com:587`, `SMTP_SECURE=false`, and an App Password as `SMTP_PASS`.
 - `RESEND_API_KEY`, `EMAIL_FROM` — used only when `EMAIL_PROVIDER=resend`. Verify the sender domain with Resend before sending to real recipients.
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — Web Push application-server keys and contact subject for PWA notifications
@@ -67,7 +68,8 @@ Configure the SMTP variables locally and on the deployed backend to enable
 password resets. Render Free services block outbound SMTP on ports 25, 465,
 and 587, so signup email over SMTP requires a host/plan that permits outbound
 SMTP (a provider offering port 2525 may work); Gmail's standard SMTP ports are
-blocked there. Alternatively, use Resend with a verified sender domain. Reset
+blocked there. To send from Gmail while hosted there, configure `EMAIL_PROVIDER=gmail-api`
+and the Gmail OAuth variables above. Alternatively, use Resend with a verified sender domain. Reset
 codes expire after 10 minutes, can only be used once, allow five attempts, and
 can be requested once per minute per account.
 Generate push keys with `npx web-push generate-vapid-keys`, keep the private

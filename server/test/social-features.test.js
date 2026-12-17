@@ -168,6 +168,75 @@ test("signup OTP delivery uses the Resend HTTPS API when configured", async () =
   }
 });
 
+test("signup OTP delivery uses Gmail OAuth and Gmail send APIs over HTTPS", async () => {
+  const previousEnvironment = Object.fromEntries(
+    [
+      "EMAIL_PROVIDER",
+      "GMAIL_USER",
+      "GMAIL_CLIENT_ID",
+      "GMAIL_CLIENT_SECRET",
+      "GMAIL_REFRESH_TOKEN",
+      "EMAIL_FROM",
+      "SMTP_FROM",
+    ].map((key) => [key, process.env[key]])
+  );
+  const previousFetch = globalThis.fetch;
+  const requests = [];
+  process.env.EMAIL_PROVIDER = "gmail-api";
+  process.env.GMAIL_USER = "socialx.notifications@gmail.com";
+  process.env.GMAIL_CLIENT_ID = "test-client-id";
+  process.env.GMAIL_CLIENT_SECRET = "test-client-secret";
+  process.env.GMAIL_REFRESH_TOKEN = "test-refresh-token";
+  process.env.EMAIL_FROM = "SocialX <unverified-resend-sender@example.invalid>";
+  delete process.env.SMTP_FROM;
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "test-access-token" });
+    }
+    if (url === "https://gmail.googleapis.com/gmail/v1/users/me/messages/send") {
+      return Response.json({ id: "test-message-id" });
+    }
+    throw new Error(`Unexpected email API URL: ${url}`);
+  };
+
+  try {
+    assert.equal(await sendSignupOtp("recipient@example.invalid", "654321"), true);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].url, "https://oauth2.googleapis.com/token");
+    assert.equal(requests[0].options.method, "POST");
+    assert.equal(
+      requests[0].options.headers["Content-Type"],
+      "application/x-www-form-urlencoded"
+    );
+    assert.deepEqual(
+      Object.fromEntries(new URLSearchParams(requests[0].options.body)),
+      {
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        refresh_token: "test-refresh-token",
+        grant_type: "refresh_token",
+      }
+    );
+    assert.equal(
+      requests[1].options.headers.Authorization,
+      "Bearer test-access-token"
+    );
+    const raw = JSON.parse(requests[1].options.body).raw;
+    const message = Buffer.from(raw, "base64url").toString("utf8");
+    assert.match(message, /From: SocialX <socialx\.notifications@gmail\.com>/);
+    assert.doesNotMatch(message, /unverified-resend-sender/);
+    assert.match(message, /To: recipient@example\.invalid/);
+    assert.match(message, /Your SocialX verification code is 654321/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of Object.entries(previousEnvironment)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("signup OTP defaults to SMTP even when a Resend API key exists", async () => {
   const previousProvider = process.env.EMAIL_PROVIDER;
   const previousApiKey = process.env.RESEND_API_KEY;

@@ -59,8 +59,73 @@ const toPublicUser = (user) => ({
 const hashSignupOtp = (otp, salt) =>
   createHash("sha256").update(salt).update(otp).digest("hex");
 
+const sendSignupOtpWithGmailApi = async (email, otp) => {
+  const { GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_USER } = process.env;
+  if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN || !GMAIL_USER) {
+    throw new Error(
+      "GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, and GMAIL_USER must be configured for Gmail API delivery."
+    );
+  }
+
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: GMAIL_CLIENT_ID,
+      client_secret: GMAIL_CLIENT_SECRET,
+      refresh_token: GMAIL_REFRESH_TOKEN,
+      grant_type: "refresh_token",
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const tokenResult = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || typeof tokenResult.access_token !== "string") {
+    throw new Error(
+      `Google OAuth token refresh failed (${tokenResponse.status}): ${tokenResult.error_description || tokenResult.error || "check the Gmail OAuth credentials and refresh token."}`
+    );
+  }
+
+  const from = `SocialX <${GMAIL_USER}>`;
+  if ([email, GMAIL_USER].some((value) => /[\r\n]/.test(value))) {
+    throw new Error("Email sender or recipient contains invalid header characters.");
+  }
+  const message = [
+    `From: ${from}`,
+    `To: ${email}`,
+    "Subject: Verify your SocialX account",
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    `Your SocialX verification code is ${otp}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+  ].join("\r\n");
+  const raw = Buffer.from(message, "utf8").toString("base64url");
+  const sendResponse = await fetch(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenResult.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ raw }),
+      signal: AbortSignal.timeout(10_000),
+    }
+  );
+  if (!sendResponse.ok) {
+    const result = await sendResponse.json().catch(() => ({}));
+    throw new Error(
+      `Gmail API rejected the verification email (${sendResponse.status}): ${result.error?.message || "check the Gmail send scope and sender account."}`
+    );
+  }
+};
+
 export const sendSignupOtp = async (email, otp) => {
   const provider = process.env.EMAIL_PROVIDER || "smtp";
+  if (provider === "gmail-api") {
+    await sendSignupOtpWithGmailApi(email, otp);
+    return true;
+  }
   if (provider === "resend") {
     const resendApiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM || process.env.SMTP_FROM;
