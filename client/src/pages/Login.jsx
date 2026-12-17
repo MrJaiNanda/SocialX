@@ -10,14 +10,19 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [verificationPrompt, setVerificationPrompt] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate("/");
+      const loggedInUser = await login(email, password);
+      if (loggedInUser.emailVerified) {
+        navigate("/");
+      } else {
+        setVerificationPrompt(true);
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Could not log you in. Please try again.");
     } finally {
@@ -26,6 +31,7 @@ export default function Login() {
   };
 
   return (
+    <>
     <div className="max-w-sm mx-auto mt-16 px-4">
       <h1 className="text-2xl font-extrabold text-ink mb-1">Welcome back</h1>
       <p className="text-subtext mb-6">Log in to your SocialX account.</p>
@@ -90,5 +96,39 @@ export default function Login() {
         </Link>
       </p>
     </div>
+    {verificationPrompt && (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="email-verification-prompt-heading"
+          className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl"
+        >
+          <h2 id="email-verification-prompt-heading" className="text-xl font-bold text-ink">
+            Verify your email
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-subtext">
+            Your email address hasn’t been verified yet. Complete verification in Settings to help confirm your account.
+          </p>
+          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="min-h-11 rounded-full border border-border px-5 text-sm font-semibold text-subtext hover:bg-muted"
+            >
+              Do this later
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/settings?verifyEmail=1")}
+              className="min-h-11 rounded-full bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark"
+            >
+              Continue to verification
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
+    </>
   );
 }

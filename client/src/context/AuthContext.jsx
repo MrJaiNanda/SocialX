@@ -28,6 +28,7 @@ export function AuthProvider({ children }) {
     const res = await api.post("/auth/login", { email, password });
     localStorage.setItem("socialx_token", res.data.token);
     setUser(res.data.user);
+    return res.data.user;
   };
 
   const register = async (username, email, password) => {

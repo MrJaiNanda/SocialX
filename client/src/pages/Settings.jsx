@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios.js";
 import AppSetupPrompt from "../components/AppSetupPrompt.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -8,6 +8,7 @@ import { useTheme } from "../context/ThemeContext.jsx";
 export default function Settings() {
   const { user, setUser } = useAuth();
   const { theme, setTheme } = useTheme();
+  const [searchParams] = useSearchParams();
   const [topicsDraft, setTopicsDraft] = useState((user?.interests || []).join("\n"));
   const [savingTopics, setSavingTopics] = useState(false);
   const [topicsError, setTopicsError] = useState("");
@@ -45,6 +46,14 @@ export default function Settings() {
   useEffect(() => {
     void loadModerationLists();
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("verifyEmail") !== "1") return;
+    document.getElementById("email-verification")?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }, [searchParams]);
 
   const handleModerationToggle = async (target, action) => {
     const key = `${action}-${target._id}`;
@@ -249,6 +258,7 @@ export default function Settings() {
         </section>
 
         <section
+          id="email-verification"
           aria-labelledby="verification-heading"
           className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6"
         >
