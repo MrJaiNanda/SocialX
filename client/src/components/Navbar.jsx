@@ -21,8 +21,18 @@ export default function Navbar() {
     <>
       <header className="sticky top-0 z-10 bg-surface border-b border-border">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-          <Link to="/" className="text-xl font-extrabold text-brand tracking-tight">
-            SocialX
+          <Link
+            to="/"
+            aria-label="SocialX home"
+            className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight text-brand"
+          >
+            <img
+              src={`${import.meta.env.BASE_URL}socialx-logo.svg`}
+              alt=""
+              aria-hidden="true"
+              className="h-10 w-10 object-contain"
+            />
+            <span>SocialX</span>
           </Link>
 
           <div className="flex items-center gap-3 sm:gap-4">
