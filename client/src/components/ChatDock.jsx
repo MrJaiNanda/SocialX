@@ -6,7 +6,7 @@ import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import { createMediaFormData, prepareAudio } from "../utils/media.js";
-import { formatMessageDate } from "../utils/messageDisplay.js";
+import { formatMessageDate, getChatSendError } from "../utils/messageDisplay.js";
 
 export default function ChatDock({ page = false, collapsed = false, onToggleCollapsed }) {
   const { user } = useAuth();
@@ -355,7 +355,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       setMedia(null);
       void loadConversations();
     } catch (requestError) {
-      setError(requestError.response?.data?.message || "Could not send the message.");
+      setError(getChatSendError(requestError, Boolean(media)));
     } finally {
       setSending(false);
       setUploadProgress(0);
@@ -597,7 +597,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                         </button>
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <MediaPicker media={media} onChange={setMedia} showPhotoVideo showDocuments />
+                        <MediaPicker media={media} onChange={(next) => { setMedia(next); setError(""); }} showPhotoVideo showDocuments />
                         {!recording ? (
                           <button type="button" onClick={startRecording} className="text-xs font-semibold text-brand">Record voice</button>
                         ) : (

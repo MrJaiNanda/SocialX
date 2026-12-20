@@ -4,6 +4,7 @@ import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "../components/Avatar.jsx";
 import PostCard from "../components/PostCard.jsx";
+import BookmarkCollections from "../components/BookmarkCollections.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
 import ReportModal from "../components/ReportModal.jsx";
 import MessageUserButton from "../components/MessageUserButton.jsx";
@@ -403,9 +404,16 @@ export default function Profile() {
             Saved
           </button>
         )}
+        {isOwnProfile && (
+          <button type="button" role="tab" aria-selected={activeTab === "collections"}
+            onClick={() => setActiveTab("collections")}
+            className={`border-b-2 px-4 py-2 text-sm font-semibold ${activeTab === "collections" ? "border-brand text-brand" : "border-transparent text-subtext"}`}>
+            Collections
+          </button>
+        )}
       </div>
 
-      {activeTab === "posts" ? (
+      {activeTab === "collections" && isOwnProfile ? <BookmarkCollections /> : activeTab === "posts" ? (
         posts.length === 0 ? (
           <p className="text-center text-subtext py-10">No posts yet.</p>
         ) : posts.map((post) => (

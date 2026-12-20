@@ -353,6 +353,18 @@ export const toggleBookmark = async (req, res) => {
                 { $concatArrays: [{ $ifNull: ["$savedPosts", []] }, [postId]] },
               ],
             },
+            bookmarkCollections: {
+              $cond: [
+                { $in: [postId, { $ifNull: ["$savedPosts", []] }] },
+                { $map: {
+                  input: { $ifNull: ["$bookmarkCollections", []] }, as: "collection",
+                  in: { $mergeObjects: ["$$collection", { postIds: {
+                    $filter: { input: { $ifNull: ["$$collection.postIds", []] }, as: "id", cond: { $ne: ["$$id", postId] } },
+                  } }] },
+                } },
+                { $ifNull: ["$bookmarkCollections", []] },
+              ],
+            },
           },
         },
       ],
@@ -475,6 +487,10 @@ export const deletePost = async (req, res) => {
     }
 
     const mediaToDelete = [post.media, ...post.comments.map((comment) => comment.media)];
+    await User.updateMany(
+      { "bookmarkCollections.postIds": post._id },
+      { $pull: { "bookmarkCollections.$[].postIds": post._id } }
+    );
     await post.deleteOne();
     await deleteMediaAssets(mediaToDelete);
     res.json({ message: "Post deleted." });

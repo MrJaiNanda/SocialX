@@ -9,6 +9,7 @@ import ReportModal from "./ReportModal.jsx";
 import { createMediaFormData } from "../utils/media.js";
 import parseRichText from "../utils/parseRichText.jsx";
 import SharePost from "./SharePost.jsx";
+import CollectionPicker, { announceCollectionChange } from "./CollectionPicker.jsx";
 import { MentionTextarea, TagPeoplePicker, TaggedPeople } from "./PeopleTags.jsx";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
@@ -29,6 +30,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
   const [isBookmarked, setIsBookmarked] = useState(Boolean(post.isBookmarked));
   const [savingBookmark, setSavingBookmark] = useState(false);
   const [bookmarkError, setBookmarkError] = useState("");
+  const [showCollections, setShowCollections] = useState(false);
   const [comments, setComments] = useState(post.comments || []);
   const [postText, setPostText] = useState(post.text);
   const [postMedia, setPostMedia] = useState(post.media || null);
@@ -210,6 +212,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
     try {
       const { data } = await api.post(`/posts/${post._id}/bookmark`);
       setIsBookmarked(data.isBookmarked);
+      if (!data.isBookmarked) { setShowCollections(false); announceCollectionChange(); }
       onBookmarkChanged?.(post._id, data.isBookmarked);
     } catch (requestError) {
       setIsBookmarked(previousValue);
@@ -460,7 +463,12 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                 {isBookmarked ? "Saved" : "Save"}
               </button>
             )}
+            {user && isBookmarked && (
+              <button type="button" aria-expanded={showCollections} onClick={() => setShowCollections((value) => !value)}
+                className="font-medium text-subtext hover:text-brand">Collections</button>
+            )}
           </div>
+          {showCollections && <CollectionPicker postId={post._id} onClose={() => setShowCollections(false)} />}
           {bookmarkError && <p role="alert" className="mt-2 text-sm text-accent">{bookmarkError}</p>}
           {sharing && <SharePost postId={post._id} onClose={() => setSharing(false)} />}
 

@@ -117,6 +117,53 @@ test("comments open, close and reopen with replies and composer", async () => {
     await waitFor(() => assert.equal(requests.at(-1).url, "/posts"));
     assert.equal(requests.at(-1).body.get("text").trim(), "Hello @alex");
     assert.deepEqual(JSON.parse(requests.at(-1).body.get("taggedUsers")), ["alex-id"]);
+    clean();
+    const { default: BookmarkCollections } = await server.ssrLoadModule("/src/components/BookmarkCollections.jsx");
+    const { default: CollectionPicker } = await server.ssrLoadModule("/src/components/CollectionPicker.jsx");
+    let collections = [{ _id: "collection", name: "Reading", count: 0, containsPost: false }];
+    const collectionCalls = [];
+    api.get = async (url) => ({ data: url.endsWith("/posts")
+      ? { posts: [], page: 1, hasMore: false } : { collections } });
+    api.post = async (url, body) => {
+      const collection = { _id: "new", name: body.name, count: 0, containsPost: false };
+      collections = [...collections, collection];
+      return { data: { collection } };
+    };
+    api.patch = async (url, body) => {
+      collections = collections.map((item) => item._id === "collection" ? { ...item, name: body.name } : item);
+    };
+    api.put = async (url) => { collectionCalls.push(["put", url]); };
+    api.delete = async (url) => {
+      collectionCalls.push(["delete", url]);
+      if (url.endsWith("/collection")) collections = collections.filter((item) => item._id !== "collection");
+    };
+    render(React.createElement(MemoryRouter, null, React.createElement(BookmarkCollections)));
+    await screen.findByText("Reading");
+    fireEvent.change(screen.getByLabelText("Collection name"), { target: { value: "Ideas" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+    await screen.findByText("Ideas");
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
+    fireEvent.change(screen.getByLabelText("Collection name"), { target: { value: "Articles" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await screen.findByText("Articles");
+    fireEvent.click(screen.getByRole("button", { name: /Articles/ }));
+    await screen.findByText("No posts in this collection yet.");
+    fireEvent.click(screen.getByRole("button", { name: /All collections/ }));
+    await screen.findByText("Articles");
+    const confirm = window.confirm;
+    window.confirm = () => true;
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    await waitFor(() => assert.equal(Boolean(screen.queryByText("Articles")), false));
+    window.confirm = confirm;
+    collections = [...collections, { _id: "collection", name: "Articles", count: 0, containsPost: false }];
+    collectionCalls.length = 0;
+    clean();
+    render(React.createElement(CollectionPicker, { postId: "post", onClose() {} }));
+    fireEvent.click(await screen.findByRole("button", { name: /Articles/ }));
+    await screen.findByRole("button", { name: /Articles.*Added/ });
+    fireEvent.click(screen.getByRole("button", { name: /Articles.*Added/ }));
+    await waitFor(() => assert.equal(collectionCalls.length, 2));
+    assert.deepEqual(collectionCalls.map(([method]) => method), ["put", "delete"]);
   } finally {
     cleanup?.();
     await server.close();

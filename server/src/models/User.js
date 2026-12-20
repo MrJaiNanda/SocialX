@@ -11,6 +11,12 @@ const pushSubscriptionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const bookmarkCollectionSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 60 },
+  nameKey: { type: String, required: true, select: false },
+  postIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Post" }],
+}, { timestamps: true });
+
 const userSchema = new mongoose.Schema(
   {
     username: {
@@ -73,6 +79,7 @@ const userSchema = new mongoose.Schema(
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Post" }],
       default: [],
     },
+    bookmarkCollections: { type: [bookmarkCollectionSchema], default: [], select: false },
     blockedUsers: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
       default: [],
