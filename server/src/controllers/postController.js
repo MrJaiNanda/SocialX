@@ -20,6 +20,7 @@ import {
   usersAreBlocked,
 } from "../services/moderation.js";
 import { extractHashtags, extractMentionedUsernames } from "../services/postText.js";
+import { beforePageCursor, decodePageCursor, encodePageCursor } from "../services/pageCursor.js";
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
@@ -195,6 +196,12 @@ const notifyPostMentions = (post, mentionedUsers, actorId, previousMentionIds = 
 // GET /api/posts - the main feed, newest posts first
 export const getFeed = async (req, res) => {
   try {
+    let cursor;
+    try {
+      cursor = decodePageCursor(req.query.cursor);
+    } catch {
+      return res.status(400).json({ message: "Invalid feed cursor." });
+    }
     const feedType = req.query.feed || "all";
     if (!["all", "following"].includes(feedType)) {
       return res.status(400).json({ message: "Choose the all or following feed." });
@@ -221,10 +228,17 @@ export const getFeed = async (req, res) => {
       ];
     }
 
+    if (cursor) query.$and = [beforePageCursor(cursor)];
+    const pageSize = 30;
     let posts = await Post.find(query)
       .sort({ createdAt: -1, _id: -1 })
+      .limit(pageSize + 1)
       .populate("author", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);
+
+    const hasMore = posts.length > pageSize;
+    if (hasMore) posts = posts.slice(0, pageSize);
+    const nextCursor = hasMore ? encodePageCursor(posts[posts.length - 1]) : null;
 
     if (feedType === "all" && posts.length > 0 && !tag) {
       const relevantAuthors = [user._id, ...user.following];
@@ -239,7 +253,7 @@ export const getFeed = async (req, res) => {
     }
 
     posts = filterBlockedComments(posts, restrictions.blockedIds);
-    res.json({ posts: includeBookmarkState(posts, user.savedPosts) });
+    res.json({ posts: includeBookmarkState(posts, user.savedPosts), nextCursor });
   } catch (error) {
     res.status(500).json({ message: "Could not load the feed." });
   }

@@ -1,4 +1,4 @@
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import Feed from "./pages/Feed.jsx";
@@ -17,6 +17,8 @@ import Notifications from "./pages/Notifications.jsx";
 
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
+  const { pathname } = useLocation();
+  const messagesPage = pathname === "/chat" || pathname.startsWith("/chat/");
 
   return (
     <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
@@ -47,7 +49,8 @@ export default function App() {
         </div>
       )}
       {user && <InAppNotifications />}
-      {user && <ChatDock />}
+      <div className={user && !messagesPage ? "xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6 xl:pr-6" : ""}>
+      <main className="min-w-0">
       <Routes>
         <Route
           path="/"
@@ -85,7 +88,7 @@ export default function App() {
           path="/chat"
           element={
             <ProtectedRoute>
-              <Feed />
+              <span />
             </ProtectedRoute>
           }
         />
@@ -93,7 +96,7 @@ export default function App() {
           path="/chat/:username"
           element={
             <ProtectedRoute>
-              <Feed />
+              <span />
             </ProtectedRoute>
           }
         />
@@ -103,6 +106,9 @@ export default function App() {
         <Route path="/profile/:username" element={<Profile />} />
         <Route path="*" element={<p className="text-center text-subtext py-20">Page not found.</p>} />
       </Routes>
+      </main>
+      {user && <ChatDock page={messagesPage} />}
+      </div>
     </div>
   );
 }

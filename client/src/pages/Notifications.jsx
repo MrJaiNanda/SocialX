@@ -42,6 +42,9 @@ const getDestination = (notification) => {
 
 const getNotificationText = (notification) => {
   const username = notification.actor?.username;
+  if (notification.type === "message") {
+    return { username, action: "sent you a message" };
+  }
   const action = {
     like: "liked your post",
     comment: "commented on your post",
@@ -284,7 +287,7 @@ export default function Notifications() {
                             {text.action}
                           </button>
                         </p>
-                        {notification.post?.text && (
+                        {notification.type !== "message" && notification.post?.text && (
                           <button
                             type="button"
                             onClick={() => void openNotification(notification)}
@@ -306,7 +309,7 @@ export default function Notifications() {
                           </time>
                         </button>
                       </div>
-                      {notification.post?.thumbnail && (
+                      {notification.type !== "message" && notification.post?.thumbnail && (
                         <img src={notification.post.thumbnail} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" loading="lazy" />
                       )}
                       {!notification.readAt && (

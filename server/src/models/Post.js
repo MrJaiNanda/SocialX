@@ -44,5 +44,6 @@ const postSchema = new mongoose.Schema(
 );
 
 postSchema.index({ hashtags: 1 });
+postSchema.index({ createdAt: -1, _id: -1 });
 
 export default mongoose.model("Post", postSchema);

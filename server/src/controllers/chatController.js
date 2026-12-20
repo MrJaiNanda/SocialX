@@ -8,6 +8,7 @@ import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.j
 import { cleanMedia, isValidMedia, parseMediaPayload } from "../services/mediaPayload.js";
 import { getVisibilityRestrictions, usersAreBlocked } from "../services/moderation.js";
 import { emitToUser } from "../socket/index.js";
+import { beforePageCursor, decodePageCursor, encodePageCursor } from "../services/pageCursor.js";
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -133,6 +134,12 @@ export const getConversations = async (req, res) => {
 
 export const getConversation = async (req, res) => {
   try {
+    let cursor;
+    try {
+      cursor = decodePageCursor(req.query.cursor);
+    } catch {
+      return res.status(400).json({ message: "Invalid chat cursor." });
+    }
     const { viewer, target, blocked } = await getChatTarget(req.userId, req.params.username);
     if (!target) return res.status(404).json({ message: "User not found." });
     if (viewer._id.equals(target._id)) {
@@ -142,27 +149,15 @@ export const getConversation = async (req, res) => {
 
     const conversation = await getOrCreateConversation(orderedParticipantIds(viewer, target));
 
-    const unreadMessageIds = await Message.find({
-      conversation: conversation._id,
-      sender: { $ne: req.userId },
-      readBy: { $ne: req.userId },
-    }).distinct("_id");
-    if (unreadMessageIds.length) {
-      await Message.updateMany(
-        { _id: { $in: unreadMessageIds } },
-        { $addToSet: { readBy: req.userId } }
-      );
-      emitToUser(target._id, "message:read", {
-        conversationId: conversation._id.toString(),
-        readerId: req.userId,
-        messageIds: unreadMessageIds.map((id) => id.toString()),
-      });
-    }
-
-    const messages = await Message.find({ conversation: conversation._id })
-      .sort({ createdAt: 1 })
-      .limit(200)
+    const pageSize = 50;
+    const page = await Message.find({ conversation: conversation._id, ...beforePageCursor(cursor) })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(pageSize + 1)
       .populate("sender", "username displayName avatarColor profilePhoto");
+    const hasMore = page.length > pageSize;
+    const messages = page.slice(0, pageSize);
+    const nextCursor = hasMore ? encodePageCursor(messages[messages.length - 1]) : null;
+    messages.reverse();
 
     res.json({
       conversation: {
@@ -178,9 +173,39 @@ export const getConversation = async (req, res) => {
         lastMessageAt: conversation.lastMessageAt,
       },
       messages,
+      nextCursor,
     });
   } catch (error) {
     res.status(500).json({ message: "Could not load this chat." });
+  }
+};
+
+export const markMessagesRead = async (req, res) => {
+  const ids = req.body.messageIds;
+  if (!Array.isArray(ids) || ids.length > 100 || ids.some((id) => !mongoose.isValidObjectId(id))) {
+    return res.status(400).json({ message: "Invalid message IDs." });
+  }
+  try {
+    const { target, blocked } = await getChatTarget(req.userId, req.params.username);
+    if (!target) return res.status(404).json({ message: "User not found." });
+    if (blocked) return res.status(403).json({ message: "Messaging is unavailable for this account." });
+    const conversation = await Conversation.findOne({
+      participants: { $all: [req.userId, target._id], $size: 2 },
+    });
+    if (!conversation) return res.status(404).json({ message: "Conversation not found." });
+    const unread = await Message.find({
+      _id: { $in: ids }, conversation: conversation._id,
+      sender: { $ne: req.userId }, readBy: { $ne: req.userId },
+    }).distinct("_id");
+    if (unread.length) {
+      await Message.updateMany({ _id: { $in: unread } }, { $addToSet: { readBy: req.userId } });
+      emitToUser(target._id, "message:read", {
+        conversationId: conversation._id.toString(), readerId: req.userId, messageIds: unread.map(String),
+      });
+    }
+    res.json({ messageIds: unread.map(String) });
+  } catch {
+    res.status(500).json({ message: "Could not update read status." });
   }
 };
 

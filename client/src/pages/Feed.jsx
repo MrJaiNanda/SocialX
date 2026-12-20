@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import PostForm from "../components/PostForm.jsx";
@@ -15,6 +15,11 @@ export default function Feed() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState("");
+  const generation = useRef(0);
+  const loadedMore = useRef(false);
 
   useEffect(() => {
     if (!user) {
@@ -23,6 +28,11 @@ export default function Feed() {
     }
 
     let active = true;
+    generation.current += 1;
+    loadedMore.current = false;
+    setNextCursor(null);
+    setLoadingMore(false);
+    setMoreError("");
     let requestInFlight = false;
     setLoading(true);
     setError("");
@@ -32,7 +42,10 @@ export default function Feed() {
       try {
         const res = await api.get("/posts", { params: { feed: feedType } });
         if (!active) return;
-        setPosts(res.data.posts);
+        setPosts((previous) => loadedMore.current
+          ? mergePosts(res.data.posts, previous)
+          : res.data.posts);
+        if (!loadedMore.current) setNextCursor(res.data.nextCursor);
         setError("");
         setRefreshError(false);
       } catch {
@@ -55,18 +68,33 @@ export default function Feed() {
 
     return () => {
       active = false;
+      generation.current += 1;
       clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [feedType, user?.id, interestsKey]);
 
+  const loadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    const currentGeneration = generation.current;
+    setLoadingMore(true);
+    setMoreError("");
+    try {
+      const { data } = await api.get("/posts", { params: { feed: feedType, cursor: nextCursor } });
+      if (currentGeneration !== generation.current) return;
+      loadedMore.current = true;
+      setPosts((previous) => mergePosts(previous, data.posts));
+      setNextCursor(data.nextCursor);
+    } catch {
+      if (currentGeneration === generation.current) setMoreError("Could not load more posts.");
+    } finally {
+      if (currentGeneration === generation.current) setLoadingMore(false);
+    }
+  };
+
   const handlePostCreated = (newPost) => {
     if (feedType === "all") {
       setPosts((prev) => [newPost, ...prev]);
-      void api
-        .get("/posts", { params: { feed: feedType } })
-        .then((res) => setPosts(res.data.posts))
-        .catch(() => setRefreshError(true));
     }
   };
 
@@ -142,6 +170,18 @@ export default function Feed() {
           />
         ))}
       </div>
+      {moreError && <p role="alert" className="text-center text-sm text-accent">{moreError}</p>}
+      {nextCursor && (
+        <button type="button" onClick={() => void loadMore()} disabled={loadingMore}
+          className="mx-auto mt-4 block rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          {loadingMore ? "Loading..." : "Load more posts"}
+        </button>
+      )}
     </div>
   );
+}
+
+function mergePosts(first, second) {
+  const seen = new Set(first.map((post) => post._id));
+  return [...first, ...second.filter((post) => !seen.has(post._id))];
 }

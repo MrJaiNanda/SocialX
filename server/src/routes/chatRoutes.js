@@ -6,6 +6,7 @@ import {
   openConversationWithUser,
   sendMessage,
   deleteMessage,
+  markMessagesRead,
 } from "../controllers/chatController.js";
 import { uploadMedia } from "../middleware/upload.js";
 
@@ -15,6 +16,7 @@ router.get("/conversations", requireAuth, getConversations);
 router.post("/with/:userId", requireAuth, openConversationWithUser);
 router.get("/:username", requireAuth, getConversation);
 router.post("/:username/messages", requireAuth, uploadMedia, sendMessage);
+router.post("/:username/read", requireAuth, markMessagesRead);
 router.delete("/:username/messages/:messageId", requireAuth, deleteMessage);
 
 export default router;

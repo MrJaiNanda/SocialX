@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -7,17 +7,25 @@ import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import { createMediaFormData, prepareAudio } from "../utils/media.js";
 
-export default function ChatDock() {
+export default function ChatDock({ page = false }) {
   const { user } = useAuth();
   const { socket, connected, onlineUserIds } = useSocket();
   const location = useLocation();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const [minimized, setMinimized] = useState(false);
+  const [wideScreen, setWideScreen] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
+  const open = page || wideScreen;
+  const minimized = false;
   const [conversations, setConversations] = useState([]);
   const [selectedUsername, setSelectedUsername] = useState("");
   const [peer, setPeer] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [historyCursor, setHistoryCursor] = useState(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [pendingReads, setPendingReads] = useState([]);
+  const chatRequest = useRef(0);
+  const preserveScroll = useRef(null);
+  const scrollArea = useRef(null);
+  const lastScrolledMessage = useRef(null);
   const [conversationId, setConversationId] = useState("");
   const [typingUserId, setTypingUserId] = useState("");
   const [text, setText] = useState("");
@@ -34,6 +42,14 @@ export default function ChatDock() {
   const typingStopTimer = useRef(null);
   const typingClearTimer = useRef(null);
 
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1280px)");
+    const update = () => setWideScreen(query.matches);
+    query.addEventListener("change", update);
+    update();
+    return () => query.removeEventListener("change", update);
+  }, []);
+
   const loadConversations = async () => {
     try {
       const response = await api.get("/chats/conversations");
@@ -43,19 +59,83 @@ export default function ChatDock() {
     }
   };
 
-  const loadChat = async (username) => {
+  const loadChat = async (username, refresh = false) => {
     if (!username) return;
+    const request = ++chatRequest.current;
+    if (!refresh) {
+      setHistoryCursor(null);
+      setLoadingHistory(false);
+      setPendingReads([]);
+      setMessages([]);
+    }
     try {
       const response = await api.get(`/chats/${encodeURIComponent(username)}`);
+      if (request !== chatRequest.current) return;
       setPeer(response.data.conversation.peer);
       setConversationId(response.data.conversation._id);
-      setMessages(response.data.messages);
+      if (refresh) {
+        setMessages((current) => mergeMessages(current, response.data.messages));
+      } else {
+        setMessages(response.data.messages);
+        setHistoryCursor(response.data.nextCursor);
+      }
       setError("");
       void loadConversations();
     } catch (requestError) {
+      if (request !== chatRequest.current) return;
       setError(requestError.response?.data?.message || "Could not open this chat.");
     }
   };
+
+  const loadHistory = async () => {
+    if (!historyCursor || loadingHistory) return;
+    const request = chatRequest.current;
+    setLoadingHistory(true);
+    try {
+      const { data } = await api.get(`/chats/${encodeURIComponent(selectedUsername)}`, {
+        params: { cursor: historyCursor },
+      });
+      if (request !== chatRequest.current) return;
+      if (scrollArea.current) preserveScroll.current = scrollArea.current.scrollHeight;
+      setMessages((current) => mergeMessages(data.messages, current));
+      setHistoryCursor(data.nextCursor);
+    } catch {
+      if (request === chatRequest.current) setError("Could not load older messages.");
+    } finally {
+      if (request === chatRequest.current) setLoadingHistory(false);
+    }
+  };
+
+  const queueRead = useCallback((id) => {
+    setPendingReads((current) => current.includes(id) ? current : [...current, id]);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingReads.length || !selectedUsername || !open || minimized) return undefined;
+    let cancelled = false;
+    let timer;
+    const send = async () => {
+      if (document.visibilityState !== "visible") {
+        timer = window.setTimeout(send, 1500);
+        return;
+      }
+      const ids = pendingReads.slice(0, 100);
+      try {
+        await api.post(`/chats/${encodeURIComponent(selectedUsername)}/read`, { messageIds: ids });
+        if (cancelled) return;
+        const read = new Set(ids);
+        setMessages((current) => current.map((message) => read.has(message._id)
+          ? { ...message, readBy: [...new Set([...(message.readBy || []).map(String), String(user.id || user._id)])] }
+          : message));
+        setPendingReads((current) => current.filter((id) => !read.has(id)));
+        void loadConversations();
+      } catch {
+        if (!cancelled) timer = window.setTimeout(send, 5000);
+      }
+    };
+    timer = window.setTimeout(send, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [pendingReads, selectedUsername, open, minimized, user]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -66,7 +146,7 @@ export default function ChatDock() {
     if (!user || connected) return undefined;
     const sync = () => {
       void loadConversations();
-      if (open && !minimized && selectedUsername) void loadChat(selectedUsername);
+      if (open && !minimized && selectedUsername) void loadChat(selectedUsername, true);
     };
     const interval = window.setInterval(sync, 30_000);
     return () => window.clearInterval(interval);
@@ -75,28 +155,28 @@ export default function ChatDock() {
   useEffect(() => {
     if (!user) return undefined;
     const openChat = (event) => {
-      setOpen(true);
-      setMinimized(false);
       if (event?.detail?.username) {
-        setSelectedUsername(event.detail.username);
-        setConversationId(event.detail.conversationId || "");
-        void loadChat(event.detail.username);
+        navigate("/chat/" + encodeURIComponent(event.detail.username));
+      } else {
+        navigate("/chat");
       }
     };
     window.addEventListener("socialx-chat-toggle", openChat);
     return () => window.removeEventListener("socialx-chat-toggle", openChat);
-  }, [user]);
+  }, [user, navigate]);
 
   useEffect(() => {
     const match = location.pathname.match(/^\/chat\/([^/]+)\/?$/);
     if (match) {
       const username = decodeURIComponent(match[1]);
-      setOpen(true);
-      setMinimized(false);
       setSelectedUsername(username);
       void loadChat(username);
-    } else {
+    } else if (location.pathname === "/chat") {
+      setSelectedUsername("");
       setConversationId("");
+      setMessages([]);
+      setPeer(null);
+      setPendingReads([]);
     }
   }, [location.pathname]);
 
@@ -124,7 +204,6 @@ export default function ChatDock() {
         setMessages((current) => current.some((item) => item._id === message._id)
           ? current
           : [...current, message]);
-        void loadChat(selectedUsername);
       } else {
         void loadConversations();
       }
@@ -151,7 +230,7 @@ export default function ChatDock() {
       void loadConversations();
       if (conversationId && open && !minimized && selectedUsername) {
         socket.emit("conversation:join", conversationId);
-        void loadChat(selectedUsername);
+        void loadChat(selectedUsername, true);
       }
     };
 
@@ -171,22 +250,40 @@ export default function ChatDock() {
     };
   }, [socket, user, conversationId, open, minimized, selectedUsername]);
 
-  useEffect(() => {
-    messagesEnd.current?.scrollIntoView({ behavior: "smooth" });
+  useLayoutEffect(() => {
+    if (preserveScroll.current !== null && scrollArea.current) {
+      scrollArea.current.scrollTop += scrollArea.current.scrollHeight - preserveScroll.current;
+      preserveScroll.current = null;
+      return;
+    }
+    const lastId = messages[messages.length - 1]?._id;
+    if (lastId && lastId !== lastScrolledMessage.current) {
+      messagesEnd.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    lastScrolledMessage.current = lastId;
   }, [messages]);
 
-  const toggleDock = () => {
-    setOpen((current) => !current);
-    setMinimized(false);
+  const backToList = () => {
+    chatRequest.current += 1;
+    setSelectedUsername("");
+    setConversationId("");
+    setMessages([]);
+    setPeer(null);
+    setPendingReads([]);
+    setMedia(null);
+    if (page) navigate("/chat");
   };
 
   const chooseConversation = (conversation) => {
+    if (page) {
+      navigate("/chat/" + encodeURIComponent(conversation.peer.username));
+      return;
+    }
     setSelectedUsername(conversation.peer.username);
     setConversationId("");
     setMessages([]);
     setPeer(conversation.peer);
     setMedia(null);
-    setMinimized(false);
     void loadChat(conversation.peer.username);
   };
 
@@ -292,56 +389,33 @@ export default function ChatDock() {
   if (!user) return null;
 
   return (
-    <>
-      {!open && (
-        <button type="button" onClick={toggleDock} aria-label="Open chats" title="Open chats"
-          className="fixed bottom-20 right-4 z-[55] inline-flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg sm:bottom-5">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7">
-            <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
-          </svg>
-        </button>
-      )}
-      {open && (
-        <aside aria-label="Messages" className={`fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-0 z-[55] overflow-hidden border border-border bg-surface shadow-2xl sm:bottom-5 sm:right-5 sm:h-[min(620px,calc(100vh-6rem))] sm:w-[760px] sm:rounded-2xl ${
-          minimized ? "h-14 w-full sm:w-80" : "h-[min(760px,calc(100dvh-9rem))] w-full sm:flex"
-        }`}>
-          {minimized ? (
-            <button type="button" onClick={() => setMinimized(false)} className="flex h-14 w-full items-center gap-3 px-4 text-left">
-              <Avatar username={peer?.username || "Chats"} color={peer?.avatarColor} profilePhoto={peer?.profilePhoto} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{peer?.displayName || peer?.username || "Chats"}</span>
-              <span className="text-xs text-brand">Open</span>
-            </button>
-          ) : (
-            <div className="flex h-full w-full">
-              <div className="hidden w-64 shrink-0 border-r border-border sm:flex sm:flex-col">
-                <div className="flex h-14 items-center justify-between border-b border-border px-4">
-                  <h2 className="font-bold text-ink">Chats</h2>
-                  <button type="button" onClick={() => { setMedia(null); setMinimized(true); }} aria-label="Minimize chats" className="h-8 w-8 rounded-full text-subtext hover:bg-muted">−</button>
-                </div>
-                <ChatList conversations={conversations} selectedUsername={selectedUsername} onlineUserIds={onlineUserIds} onChoose={chooseConversation} />
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-3">
-                  {peer ? (
-                    <>
-                      <Avatar username={peer.username} color={peer.avatarColor} profilePhoto={peer.profilePhoto} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-ink">{peer.displayName || peer.username}</p>
-                        <p className="flex items-center gap-1.5 truncate text-xs text-subtext">
-                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${onlineUserIds.has(String(peer._id)) ? "bg-emerald-500" : "bg-subtext/40"}`} />
-                          {onlineUserIds.has(String(peer._id)) ? "Online" : `@${peer.username}`}
-                        </p>
-                      </div>
-                    </>
-                  ) : (
-                    <h2 className="min-w-0 flex-1 font-bold text-ink">Messages</h2>
-                  )}
-                  <button type="button" onClick={() => { setMedia(null); setMinimized(true); }} aria-label="Minimize chat" className="hidden h-9 w-9 items-center justify-center rounded-full text-subtext hover:bg-muted sm:inline-flex">−</button>
-                  <button type="button" onClick={() => { setMedia(null); setOpen(false); if (location.pathname.startsWith("/chat")) navigate("/"); }} aria-label="Close chat" className="h-9 w-9 rounded-full text-subtext hover:bg-muted">×</button>
-                </div>
+    <aside aria-label="Messages" className={page
+      ? "mx-auto flex h-[calc(100dvh-9rem)] min-h-0 w-full max-w-4xl flex-col bg-surface sm:my-4 sm:h-[calc(100dvh-7rem)] sm:rounded-2xl sm:border sm:border-border"
+      : "sticky top-14 hidden h-[calc(100dvh-3.5rem)] min-h-0 flex-col overflow-hidden border-x border-border bg-surface xl:flex"}>
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
+        {selectedUsername && (
+          <button type="button" aria-label="Back to conversations" onClick={backToList}
+            className="rounded-full px-3 py-2 text-brand hover:bg-muted">←</button>
+        )}
+        {selectedUsername && peer ? (
+          <>
+            <Avatar username={peer.username} color={peer.avatarColor} profilePhoto={peer.profilePhoto} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-ink">{peer.displayName || peer.username}</p>
+              <p className="text-xs text-subtext">{onlineUserIds.has(String(peer._id)) ? "Online" : peer.username}</p>
+            </div>
+          </>
+        ) : <h2 className="flex-1 font-bold text-ink">Messages</h2>}
+        {!page && <button type="button" onClick={() => navigate(selectedUsername ? "/chat/" + encodeURIComponent(selectedUsername) : "/chat")}
+          className="rounded-full px-2 py-1 text-xs font-semibold text-brand">Expand</button>}
+      </div>
                 {selectedUsername ? (
                   <>
-                    <div className="flex-1 overflow-y-auto px-4 py-4">
+                    <div ref={scrollArea} className="flex-1 overflow-y-auto px-4 py-4">
+                      {historyCursor && <button type="button" onClick={() => void loadHistory()} disabled={loadingHistory}
+                        className="mb-3 block w-full text-sm font-semibold text-brand disabled:opacity-50">
+                        {loadingHistory ? "Loading..." : "Load older messages"}
+                      </button>}
                       {typingUserId && typingUserId !== String(user.id || user._id) && (
                         <p role="status" className="mb-2 text-xs text-subtext">{peer?.displayName || peer?.username} is typing…</p>
                       )}
@@ -349,12 +423,18 @@ export default function ChatDock() {
                       {messages.map((message) => {
                         const own = message.sender._id === user.id || message.sender._id === user._id;
                         return (
-                          <div key={message._id} className={`mb-3 flex ${own ? "justify-end" : "justify-start"}`}>
+                          <VisibleMessage key={message._id} id={message._id} onVisible={queueRead}
+                            observe={!own && open && !minimized && !(message.readBy || []).some((id) => String(id?._id || id) === String(user.id || user._id))}
+                            className={`mb-3 flex ${own ? "justify-end" : "justify-start"}`}>
                             <div className={`max-w-[82%] rounded-2xl px-3 py-2 ${own ? "bg-brand text-white" : "border border-border bg-muted text-ink"}`}>
                               {message.text && <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
                               {message.media && <div className={message.text ? "mt-2" : ""}><MediaAttachment media={message.media} /></div>}
                               <p className={`mt-1 text-[10px] ${own ? "text-white/70" : "text-subtext"}`}>
-                                {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                <time dateTime={message.createdAt}>
+                                  {new Date(message.createdAt).toLocaleString(undefined, {
+                                    dateStyle: "medium", timeStyle: "short",
+                                  })}
+                                </time>
                                 {own && message.readBy?.some((readerId) => String(readerId?._id || readerId) === String(peer?._id)) && (
                                   <span className="ml-1.5">Seen</span>
                                 )}
@@ -371,7 +451,7 @@ export default function ChatDock() {
                                 </button>
                               )}
                             </div>
-                          </div>
+                          </VisibleMessage>
                         );
                       })}
                       <div ref={messagesEnd} />
@@ -414,26 +494,59 @@ export default function ChatDock() {
                     </form>
                   </>
                 ) : (
-                  <div className="flex-1 overflow-y-auto p-3 sm:hidden">
+                  <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                    {error && <p role="alert" className="text-sm text-accent">{error}</p>}
                     <ChatList conversations={conversations} selectedUsername={selectedUsername} onlineUserIds={onlineUserIds} onChoose={chooseConversation} />
                   </div>
                 )}
-              </div>
-            </div>
-          )}
-        </aside>
-      )}
-    </>
+    </aside>
   );
 }
 
+function mergeMessages(first, second) {
+  const byId = new Map(first.map((message) => [message._id, message]));
+  second.forEach((message) => byId.set(message._id, message));
+  return [...byId.values()].sort((a, b) =>
+    new Date(a.createdAt) - new Date(b.createdAt) || String(a._id).localeCompare(String(b._id)));
+}
+
+function VisibleMessage({ id, observe, onVisible, className, children }) {
+  const element = useRef(null);
+  useEffect(() => {
+    if (!observe || !element.current || typeof IntersectionObserver === "undefined") return undefined;
+    let inView = false;
+    const report = () => {
+      if (inView && document.visibilityState === "visible") onVisible(id);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRatio > 0;
+      report();
+    });
+    observer.observe(element.current);
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", report);
+    };
+  }, [id, observe, onVisible]);
+  return <div ref={element} className={className}>{children}</div>;
+}
+
 function ChatList({ conversations, selectedUsername, onlineUserIds, onChoose }) {
+  const [search, setSearch] = useState("");
+  const filtered = conversations.filter(({ peer }) =>
+    [peer.username, peer.displayName].some((name) =>
+      (name || "").toLowerCase().includes(search.trim().toLowerCase())));
   if (!conversations.length) {
     return <p className="px-4 py-8 text-center text-sm text-subtext">No chats yet. Follow someone back to start chatting.</p>;
   }
   return (
     <div className="flex-1 overflow-y-auto p-2">
-      {conversations.map((conversation) => (
+      <input value={search} onChange={(event) => setSearch(event.target.value)}
+        aria-label="Search conversations" placeholder="Search conversations"
+        className="mb-3 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-ink" />
+      {!filtered.length && <p className="py-4 text-center text-sm text-subtext">No matching conversations.</p>}
+      {filtered.map((conversation) => (
         <button type="button" key={conversation._id} onClick={() => onChoose(conversation)}
           className={`mb-1 flex w-full items-center gap-3 rounded-xl p-3 text-left ${selectedUsername === conversation.peer.username ? "bg-brand-light" : "hover:bg-muted"}`}>
           <Avatar username={conversation.peer.username} color={conversation.peer.avatarColor} profilePhoto={conversation.peer.profilePhoto} size="sm" />
@@ -443,6 +556,11 @@ function ChatList({ conversations, selectedUsername, onlineUserIds, onChoose }) 
               {conversation.peer.displayName || conversation.peer.username}
             </span>
             <span className="block truncate text-xs text-subtext">{conversation.lastMessage || "Start a conversation"}</span>
+            {conversation.lastMessageAt && <span className="block text-[10px] text-subtext">
+              {new Date(conversation.lastMessageAt).toLocaleString(undefined, {
+                dateStyle: "medium", timeStyle: "short",
+              })}
+            </span>}
           </span>
           {conversation.unreadCount > 0 && (
             <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{conversation.unreadCount}</span>
