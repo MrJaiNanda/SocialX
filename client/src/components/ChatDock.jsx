@@ -6,6 +6,7 @@ import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import { createMediaFormData, prepareAudio } from "../utils/media.js";
+import { formatMessageDate } from "../utils/messageDisplay.js";
 
 export default function ChatDock({ page = false }) {
   const { user } = useAuth();
@@ -431,9 +432,7 @@ export default function ChatDock({ page = false }) {
                               {message.media && <div className={message.text ? "mt-2" : ""}><MediaAttachment media={message.media} /></div>}
                               <p className={`mt-1 text-[10px] ${own ? "text-white/70" : "text-subtext"}`}>
                                 <time dateTime={message.createdAt}>
-                                  {new Date(message.createdAt).toLocaleString(undefined, {
-                                    dateStyle: "medium", timeStyle: "short",
-                                  })}
+                                  {formatMessageDate(message.createdAt)}
                                 </time>
                                 {own && message.readBy?.some((readerId) => String(readerId?._id || readerId) === String(peer?._id)) && (
                                   <span className="ml-1.5">Seen</span>
@@ -557,9 +556,7 @@ function ChatList({ conversations, selectedUsername, onlineUserIds, onChoose }) 
             </span>
             <span className="block truncate text-xs text-subtext">{conversation.lastMessage || "Start a conversation"}</span>
             {conversation.lastMessageAt && <span className="block text-[10px] text-subtext">
-              {new Date(conversation.lastMessageAt).toLocaleString(undefined, {
-                dateStyle: "medium", timeStyle: "short",
-              })}
+              {formatMessageDate(conversation.lastMessageAt)}
             </span>}
           </span>
           {conversation.unreadCount > 0 && (

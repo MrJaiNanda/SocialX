@@ -4,6 +4,7 @@ import api from "../api/axios.js";
 import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "../components/Avatar.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
+import { getActivityText } from "../utils/messageDisplay.js";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -38,23 +39,6 @@ const getDestination = (notification) => {
   }
   if (actorUsername) return `/profile/${encodeURIComponent(actorUsername)}`;
   return notification.url?.startsWith("#/") ? notification.url.slice(1) : "/";
-};
-
-const getNotificationText = (notification) => {
-  const username = notification.actor?.username;
-  if (notification.type === "message") {
-    return { username, action: "sent you a message" };
-  }
-  const action = {
-    like: "liked your post",
-    comment: "commented on your post",
-    reply: "commented on your post",
-    follow: "followed you",
-    mention: "mentioned you",
-    message: "sent you a message",
-  }[notification.type];
-  if (username && action) return { username, action };
-  return { username: "", action: notification.body || notification.title };
 };
 
 export default function Notifications() {
@@ -241,7 +225,7 @@ export default function Notifications() {
               <h2 id={`notifications-${group.replace(/\s/g, "-")}`} className="mb-2 px-1 text-sm font-bold text-subtext">{group}</h2>
               <div className="overflow-hidden rounded-2xl border border-border bg-surface">
                 {items.map((notification) => {
-                  const text = getNotificationText(notification);
+                  const text = getActivityText(notification);
                   return (
                     <div
                       key={notification._id}
