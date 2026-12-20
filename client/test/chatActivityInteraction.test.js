@@ -108,6 +108,33 @@ test("chat divider, reaction toggles and grouped activity work in the UI", async
     await screen.findByRole("alert");
     assert.equal(screen.getByRole("button", { name: "React 🔥", pressed: false }).textContent.trim(), "🔥 1");
     clean();
+    const originalGet = api.get;
+    let failChat = true;
+    api.get = async (url) => {
+      if (url === "/chats/alex" && failChat) {
+        throw { response: { data: { message: "Could not load this chat." } } };
+      }
+      return originalGet(url);
+    };
+    api.post = async (url) => {
+      assert.equal(url, "/chats/alex/messages");
+      return { data: { message: {
+        _id: "sent", sender: { _id: "viewer" }, text: "Test sent", createdAt: now, readBy: ["viewer"],
+      } } };
+    };
+    render(React.createElement(MemoryRouter, { initialEntries: ["/chat/alex"] },
+      React.createElement(Routes, null,
+        React.createElement(Route, { path: "/chat/:username", element: React.createElement(ChatDock, { page: true }) }))));
+    await screen.findByText("Could not load this chat.");
+    fireEvent.change(screen.getByPlaceholderText("Write a message..."), { target: { value: "Test sent" } });
+    assert.equal(screen.getByRole("button", { name: "Send" }).disabled, true);
+    failChat = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry opening chat" }));
+    await waitFor(() => assert.equal(screen.getByRole("button", { name: "Send" }).disabled, false));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Test sent");
+    clean();
+    api.get = originalGet;
     render(React.createElement(MemoryRouter, null,
       React.createElement(Routes, null,
         React.createElement(Route, { path: "/", element: React.createElement(Notifications) }),

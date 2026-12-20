@@ -22,6 +22,8 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
   const [messages, setMessages] = useState([]);
   const [historyCursor, setHistoryCursor] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatLoadError, setChatLoadError] = useState("");
   const [pendingReads, setPendingReads] = useState([]);
   const [unreadDivider, setUnreadDivider] = useState(null);
   const [reactingId, setReactingId] = useState("");
@@ -68,6 +70,10 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
     if (!username) return;
     const request = ++chatRequest.current;
     if (!refresh) {
+      setChatLoading(true);
+      setChatLoadError("");
+      setPeer(null);
+      setConversationId("");
       setHistoryCursor(null);
       setLoadingHistory(false);
       setPendingReads([]);
@@ -96,7 +102,11 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       void loadConversations();
     } catch (requestError) {
       if (request !== chatRequest.current) return;
-      setError(requestError.response?.data?.message || "Could not open this chat.");
+      const message = requestError.response?.data?.message || requestError.userMessage || "Could not open this chat.";
+      if (refresh) setError(message);
+      else setChatLoadError(message);
+    } finally {
+      if (!refresh && request === chatRequest.current) setChatLoading(false);
     }
   };
 
@@ -192,6 +202,8 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       setPeer(null);
       setPendingReads([]);
       setUnreadDivider(null);
+      setChatLoading(false);
+      setChatLoadError("");
     }
   }, [location.pathname]);
 
@@ -300,6 +312,8 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
     setPeer(null);
     setPendingReads([]);
     setUnreadDivider(null);
+    setChatLoading(false);
+    setChatLoadError("");
     setMedia(null);
     if (page) navigate("/chat");
   };
@@ -319,7 +333,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
 
   const sendMessage = async (event) => {
     event?.preventDefault();
-    if (!selectedUsername || sending) return;
+    if (!selectedUsername || !peer || chatLoading || chatLoadError || sending) return;
     if (!text.trim() && !media) return;
     setSending(true);
     setError("");
@@ -475,7 +489,17 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                       {typingUserId && typingUserId !== String(user.id || user._id) && (
                         <p role="status" className="mb-2 text-xs text-subtext">{peer?.displayName || peer?.username} is typing…</p>
                       )}
-                      {messages.length === 0 && <p className="py-12 text-center text-sm text-subtext">Start the conversation.</p>}
+                      {chatLoading ? (
+                        <p role="status" className="py-12 text-center text-sm text-subtext">Loading conversation…</p>
+                      ) : chatLoadError ? (
+                        <div role="alert" className="space-y-3 py-12 text-center">
+                          <p className="text-sm text-accent">{chatLoadError}</p>
+                          <button type="button" onClick={() => void loadChat(selectedUsername)}
+                            className="rounded-full border border-brand px-4 py-2 text-sm font-semibold text-brand">
+                            Retry opening chat
+                          </button>
+                        </div>
+                      ) : messages.length === 0 && <p className="py-12 text-center text-sm text-subtext">Start the conversation.</p>}
                       {messages.map((message) => {
                         const own = message.sender._id === user.id || message.sender._id === user._id;
                         return (
@@ -568,7 +592,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) sendMessage(event); }}
                           rows={1} placeholder="Write a message..."
                           className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border border-border bg-muted px-3 py-2 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand" />
-                        <button type="submit" disabled={sending || (!text.trim() && !media)} className="h-11 rounded-full bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40">
+                        <button type="submit" disabled={sending || chatLoading || Boolean(chatLoadError) || !peer || (!text.trim() && !media)} className="h-11 rounded-full bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40">
                           {sending ? uploadProgress ? `${uploadProgress}%` : "..." : "Send"}
                         </button>
                       </div>

@@ -13,6 +13,8 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import { initializeSocket } from "./socket/index.js";
+import mongoose from "mongoose";
+import { migrateConversationPairs } from "./services/conversationPairMigration.js";
 
 // Load .env from the server/ folder explicitly. Without an explicit path,
 // dotenv only looks in process.cwd() — the folder you happened to run the
@@ -53,7 +55,15 @@ app.use((req, res) => res.status(404).json({ message: "Route not found." }));
 
 const PORT = process.env.PORT || 5000;
 
-connectDB().then(() => {
+connectDB().then(async () => {
+  try {
+    const result = await migrateConversationPairs(
+      mongoose.connection.collection("conversations"), { onlyLegacy: true }
+    );
+    if (result.migrated) console.info("Legacy conversation index migration completed.");
+  } catch (error) {
+    console.error("Conversation index migration failed:", error.message);
+  }
   initializeSocket(httpServer);
   httpServer.listen(PORT, () => console.log(`SocialX API running on http://localhost:${PORT}`));
 });
