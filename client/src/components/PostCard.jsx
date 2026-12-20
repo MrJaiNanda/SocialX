@@ -406,10 +406,13 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
               {likes.length > 0 ? likes.length : "Like"}
             </button>
             <button
-              onClick={() => setShowComments((current) => {
-                if (current) setCommentMedia(null);
-                return !current;
-              })}
+              type="button"
+              aria-expanded={showComments}
+              aria-controls={`comments-${post._id}`}
+              onClick={() => {
+                if (showComments) setCommentMedia(null);
+                setShowComments(!showComments);
+              }}
               className="flex items-center gap-1.5 font-medium text-subtext hover:text-brand transition-colors"
             >
               💬 {comments.length > 0 ? comments.length : "Comment"}
@@ -443,7 +446,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
           {bookmarkError && <p role="alert" className="mt-2 text-sm text-accent">{bookmarkError}</p>}
 
           {showComments && (
-            <div className="mt-3 border-t border-border pt-3 space-y-2">
+            <div id={`comments-${post._id}`} className="mt-3 border-t border-border pt-3 space-y-2">
               {comments.map((c) => (
                 <div key={c._id} className="flex gap-2 items-start text-sm">
                   <Avatar username={c.user?.username} color={c.user?.avatarColor} profilePhoto={c.user?.profilePhoto} size="sm" />
