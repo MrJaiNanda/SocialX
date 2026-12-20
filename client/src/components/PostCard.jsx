@@ -580,7 +580,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                     </button>
                   </div>
                   <MediaPicker media={commentMedia} onChange={setCommentMedia} />
-                  <ReplyAttachmentPicker media={commentMedia} onChange={setCommentMedia} />
+                  <AttachmentPicker media={commentMedia} onChange={setCommentMedia} />
                   <MediaAttachment media={commentMedia} />
                   {newCommentError && (
                     <p role="alert" className="text-accent text-sm mt-2">{newCommentError}</p>
