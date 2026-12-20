@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import Avatar from "./Avatar.jsx";
 import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import { createMediaFormData } from "../utils/media.js";
+import { MentionTextarea, TagPeoplePicker } from "./PeopleTags.jsx";
 
 const MAX_LENGTH = 500;
 
@@ -12,6 +13,7 @@ export default function PostForm({ onPostCreated }) {
   const { user } = useAuth();
   const [text, setText] = useState("");
   const [media, setMedia] = useState(null);
+  const [taggedPeople, setTaggedPeople] = useState([]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -23,13 +25,16 @@ export default function PostForm({ onPostCreated }) {
     setSubmitting(true);
     setError("");
     try {
-      const res = await api.post("/posts", createMediaFormData(text, media), {
+      const payload = createMediaFormData(text, media);
+      payload.append("taggedUsers", JSON.stringify(taggedPeople.map((person) => person._id)));
+      const res = await api.post("/posts", payload, {
         onUploadProgress: ({ loaded, total }) => {
           if (total) setUploadProgress(Math.round((loaded / total) * 100));
         },
       });
       setText("");
       setMedia(null);
+      setTaggedPeople([]);
       onPostCreated(res.data.post);
     } catch (err) {
       setError(err.response?.data?.message || "Could not post that. Try again.");
@@ -43,14 +48,16 @@ export default function PostForm({ onPostCreated }) {
     <form onSubmit={handleSubmit} className="bg-surface border border-border rounded-2xl p-4 mb-6">
       <div className="flex gap-3">
         <Avatar username={user?.username} color={user?.avatarColor} profilePhoto={user?.profilePhoto} />
-        <textarea
+        <MentionTextarea
           value={text}
-          onChange={(e) => setText(e.target.value.slice(0, MAX_LENGTH))}
+          onChange={setText}
+          maxLength={MAX_LENGTH}
           placeholder="What's happening?"
           rows={3}
-          className="flex-1 resize-none bg-transparent text-ink placeholder:text-subtext focus:outline-none text-base"
+          className="w-full resize-none bg-transparent text-ink placeholder:text-subtext focus:outline-none text-base"
         />
       </div>
+      <TagPeoplePicker people={taggedPeople} onChange={setTaggedPeople} />
       <MediaPicker media={media} onChange={setMedia} />
       <MediaAttachment media={media} />
 

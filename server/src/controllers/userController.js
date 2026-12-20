@@ -48,6 +48,7 @@ export const getBookmarkedPosts = async (req, res) => {
         .skip((page - 1) * pageSize)
         .limit(pageSize)
         .populate("author", "username avatarColor profilePhoto")
+        .populate("taggedUsers", "username avatarColor profilePhoto")
         .populate("comments.user", "username avatarColor profilePhoto"),
       Post.countDocuments(filter),
     ]);
@@ -130,6 +131,7 @@ export const getUserProfile = async (req, res) => {
       : await Post.find({ author: user._id })
         .sort({ createdAt: -1 })
         .populate("author", "username avatarColor profilePhoto")
+        .populate("taggedUsers", "username avatarColor profilePhoto")
         .populate("comments.user", "username avatarColor profilePhoto");
 
     const [followerCount, viewer] = await Promise.all([

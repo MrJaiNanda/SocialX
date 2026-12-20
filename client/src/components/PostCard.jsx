@@ -8,6 +8,8 @@ import AttachmentPicker from "./AttachmentPicker.jsx";
 import ReportModal from "./ReportModal.jsx";
 import { createMediaFormData } from "../utils/media.js";
 import parseRichText from "../utils/parseRichText.jsx";
+import SharePost from "./SharePost.jsx";
+import { MentionTextarea, TagPeoplePicker, TaggedPeople } from "./PeopleTags.jsx";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -34,6 +36,9 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
   const [postEditedAt, setPostEditedAt] = useState(post.editedAt || null);
   const [mutedByViewer, setMutedByViewer] = useState(false);
   const [showComments, setShowComments] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [sharing, setSharing] = useState(false);
+  const commentInput = useRef(null);
   const [commentText, setCommentText] = useState("");
   const [commentMedia, setCommentMedia] = useState(null);
   const [newCommentError, setNewCommentError] = useState("");
@@ -42,6 +47,8 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
   const [editingPost, setEditingPost] = useState(false);
   const [postDraft, setPostDraft] = useState(post.text);
   const [postDraftMedia, setPostDraftMedia] = useState(post.media || null);
+  const [taggedPeople, setTaggedPeople] = useState(post.taggedUsers || []);
+  const [draftTaggedPeople, setDraftTaggedPeople] = useState([]);
   const [savingPost, setSavingPost] = useState(false);
   const [postUploadProgress, setPostUploadProgress] = useState(0);
   const [postError, setPostError] = useState("");
@@ -106,9 +113,11 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
     setSavingPost(true);
     setPostError("");
     try {
+      const payload = createMediaFormData(postDraft, postDraftMedia, { preserveLegacyMedia: true });
+      payload.append("taggedUsers", JSON.stringify(draftTaggedPeople.map((person) => person._id)));
       const res = await api.patch(
         `/posts/${post._id}`,
-        createMediaFormData(postDraft, postDraftMedia, { preserveLegacyMedia: true }),
+        payload,
         {
           onUploadProgress: ({ loaded, total }) => {
             if (total) setPostUploadProgress(Math.round((loaded / total) * 100));
@@ -117,6 +126,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
       );
       setPostText(res.data.post.text);
       setPostMedia(res.data.post.media || null);
+      setTaggedPeople(res.data.post.taggedUsers || []);
       setPostEdited(Boolean(res.data.post.isEdited));
       setPostEditedAt(res.data.post.editedAt || null);
       setEditingPost(false);
@@ -236,9 +246,11 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
     setNewCommentError("");
     setSendingComment(true);
     try {
+      const payload = createMediaFormData(commentText, commentMedia);
+      if (replyTo) payload.append("parentId", replyTo._id);
       const res = await api.post(
         `/posts/${post._id}/comments`,
-        createMediaFormData(commentText, commentMedia),
+        payload,
         {
           onUploadProgress: ({ loaded, total }) => {
             if (total) setCommentUploadProgress(Math.round((loaded / total) * 100));
@@ -248,6 +260,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
       setComments(res.data.comments);
       setCommentText("");
       setCommentMedia(null);
+      setReplyTo(null);
     } catch (err) {
       setNewCommentError(err.response?.data?.message || "Could not send this reply. Please try again.");
     } finally {
@@ -336,6 +349,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                     onClick={() => {
                       setPostDraft(postText);
                       setPostDraftMedia(postMedia);
+                      setDraftTaggedPeople(taggedPeople);
                       setPostError("");
                       setEditingPost(true);
                     }}
@@ -358,14 +372,15 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
 
           {editingPost ? (
             <form onSubmit={handleSavePost} className="mt-2">
-              <textarea
+              <MentionTextarea
                 value={postDraft}
-                onChange={(e) => setPostDraft(e.target.value.slice(0, 500))}
+                onChange={setPostDraft}
                 rows={3}
                 maxLength={500}
                 aria-label="Edit post text"
                 className="w-full resize-y bg-muted rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
               />
+              <TagPeoplePicker people={draftTaggedPeople} onChange={setDraftTaggedPeople} />
               <MediaPicker media={postDraftMedia} onChange={setPostDraftMedia} />
               <AttachmentPicker media={postDraftMedia} onChange={setPostDraftMedia} />
               <MediaAttachment media={postDraftMedia} />
@@ -390,6 +405,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
           ) : (
             <>
               {postText && <p className="text-ink mt-1 whitespace-pre-wrap break-words">{parseRichText(postText)}</p>}
+              <TaggedPeople people={taggedPeople} />
               <MediaAttachment media={postMedia} />
             </>
           )}
@@ -417,6 +433,8 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
             >
               💬 {comments.length > 0 ? comments.length : "Comment"}
             </button>
+            <button type="button" onClick={() => setSharing((value) => !value)}
+              aria-expanded={sharing} className="font-medium text-subtext hover:text-brand">Share</button>
             {user && (
               <button
                 type="button"
@@ -444,11 +462,12 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
             )}
           </div>
           {bookmarkError && <p role="alert" className="mt-2 text-sm text-accent">{bookmarkError}</p>}
+          {sharing && <SharePost postId={post._id} onClose={() => setSharing(false)} />}
 
           {showComments && (
             <div id={`comments-${post._id}`} className="mt-3 border-t border-border pt-3 space-y-2">
-              {comments.map((c) => (
-                <div key={c._id} className="flex gap-2 items-start text-sm">
+              {orderCommentThreads(comments).map((c) => (
+                <div key={c._id} className={`flex gap-2 items-start text-sm ${c.parentId ? "ml-6 border-l border-border pl-3" : ""}`}>
                   <Avatar username={c.user?.username} color={c.user?.avatarColor} profilePhoto={c.user?.profilePhoto} size="sm" />
                   <div className="min-w-0 flex-1">
                     {editingCommentId === c._id ? (
@@ -550,6 +569,12 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                             Report
                           </button>
                         )}
+                        {user && !c.parentId && (
+                          <button type="button" onClick={() => {
+                            setReplyTo(c);
+                            commentInput.current?.focus();
+                          }} className="pt-1 text-xs text-subtext hover:text-brand">Reply</button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -562,8 +587,13 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
 
               {user && (
                 <form onSubmit={handleAddComment} className="mt-2">
+                  {replyTo && <div className="mb-2 flex items-center gap-2 text-xs text-subtext">
+                    <span>Replying to {replyTo.user?.username || "comment"}</span>
+                    <button type="button" onClick={() => setReplyTo(null)} className="text-brand">Cancel</button>
+                  </div>}
                   <div className="flex gap-2">
                     <input
+                      ref={commentInput}
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value.slice(0, 280))}
                       placeholder="Write a reply..."
@@ -600,4 +630,18 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
       )}
     </article>
   );
+}
+
+function orderCommentThreads(comments) {
+  const roots = comments.filter((comment) => !comment.parentId);
+  const rootIds = new Set(roots.map((comment) => String(comment._id)));
+  const children = new Map();
+  for (const comment of comments) {
+    if (!comment.parentId) continue;
+    const id = String(comment.parentId);
+    if (!children.has(id)) children.set(id, []);
+    children.get(id).push(comment);
+  }
+  return [...roots.flatMap((root) => [root, ...(children.get(String(root._id)) || [])]),
+    ...comments.filter((comment) => comment.parentId && !rootIds.has(String(comment.parentId)))];
 }

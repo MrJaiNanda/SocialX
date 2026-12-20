@@ -15,6 +15,7 @@ import ChatDock from "./components/ChatDock.jsx";
 import NetworkStatusBanner from "./components/NetworkStatusBanner.jsx";
 import PwaUpdateToast from "./components/PwaUpdateToast.jsx";
 import Notifications from "./pages/Notifications.jsx";
+import PostDetail from "./pages/PostDetail.jsx";
 
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
@@ -68,6 +69,10 @@ export default function App() {
               <Feed />
             </ProtectedRoute>
           }
+        />
+        <Route
+          path="/post/:id"
+          element={<ProtectedRoute><PostDetail /></ProtectedRoute>}
         />
         <Route
           path="/settings"

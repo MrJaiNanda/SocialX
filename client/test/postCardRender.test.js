@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 
 test("an open comment panel renders replies and the attachment picker", async () => {
   const server = await createServer({
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, hmr: false },
     appType: "custom",
     plugins: [{
       name: "comment-panel-test-state",

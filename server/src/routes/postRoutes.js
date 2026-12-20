@@ -1,6 +1,7 @@
 import express from "express";
 import {
   getFeed,
+  getPost,
   searchPosts,
   createPost,
   updatePost,
@@ -21,6 +22,7 @@ router.use(requireAuth);
 
 router.get("/", getFeed);
 router.get("/search", searchPosts);
+router.get("/:id", getPost);
 router.post("/:id/bookmark", toggleBookmark);
 router.post("/", uploadMedia, createPost);
 router.patch("/:id", uploadMedia, updatePost);

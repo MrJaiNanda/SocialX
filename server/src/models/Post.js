@@ -14,6 +14,7 @@ const mediaSchema = new mongoose.Schema(
 const commentSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    parentId: { type: mongoose.Schema.Types.ObjectId, default: null },
     text: { type: String, default: "", maxlength: 280 },
     media: { type: mediaSchema, default: null },
     isEdited: { type: Boolean, default: false },
@@ -37,6 +38,7 @@ const postSchema = new mongoose.Schema(
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
       default: [],
     },
+    taggedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     isEdited: { type: Boolean, default: false },
     editedAt: { type: Date, default: null },
   },

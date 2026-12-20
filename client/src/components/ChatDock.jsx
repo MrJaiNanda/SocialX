@@ -436,7 +436,12 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                             observe={!own && open && !minimized && !(message.readBy || []).some((id) => String(id?._id || id) === String(user.id || user._id))}
                             className={`mb-3 flex ${own ? "justify-end" : "justify-start"}`}>
                             <div className={`max-w-[82%] rounded-2xl px-3 py-2 ${own ? "bg-brand text-white" : "border border-border bg-muted text-ink"}`}>
-                              {message.text && <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+                              {message.text && <p className="whitespace-pre-wrap break-words text-sm">
+                                {message.text.split(/(https?:\/\/[^\s]+)/g).map((part, index) =>
+                                  /^https?:\/\//.test(part)
+                                    ? <a key={index} href={part} target="_blank" rel="noreferrer" className="underline">{part}</a>
+                                    : part)}
+                              </p>}
                               {message.media && <div className={message.text ? "mt-2" : ""}><MediaAttachment media={message.media} /></div>}
                               <p className={`mt-1 text-[10px] ${own ? "text-white/70" : "text-subtext"}`}>
                                 <time dateTime={message.createdAt}>

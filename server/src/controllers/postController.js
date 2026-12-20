@@ -149,7 +149,7 @@ const uploadSubmittedMedia = async (media) => {
 
 const reportMediaError = (res, error, fallbackMessage) =>
   res.status(error.status || 500).json({
-    message: error.status === 503 ? error.message : fallbackMessage,
+    message: [400, 503].includes(error.status) ? error.message : fallbackMessage,
   });
 
 const includeBookmarkState = (posts, savedPostIds = []) => {
@@ -167,6 +167,27 @@ const resolvePostMentions = async (text, authorId) => {
     username: { $in: usernames },
     _id: { $ne: authorId },
   }).select("_id username");
+};
+
+export const resolveTaggedUsers = async (value, authorId) => {
+  let ids;
+  try {
+    ids = typeof value === "string" ? JSON.parse(value) : value;
+  } catch {
+    throw Object.assign(new Error("Invalid post tags."), { status: 400 });
+  }
+  if (!Array.isArray(ids) || ids.length > 10 || ids.some((id) => !mongoose.isValidObjectId(id))) {
+    throw Object.assign(new Error("Choose up to 10 valid people to tag."), { status: 400 });
+  }
+  const unique = [...new Set(ids.map(String))].filter((id) => id !== String(authorId));
+  if (!unique.length) return [];
+  const restrictions = await getVisibilityRestrictions(authorId);
+  const users = await User.find({ _id: { $in: unique, $nin: restrictions?.blockedIds || [] } })
+    .select("_id username avatarColor profilePhoto");
+  if (users.length !== unique.length) {
+    throw Object.assign(new Error("One or more tagged people are unavailable."), { status: 400 });
+  }
+  return users;
 };
 
 const notifyPostMentions = (post, mentionedUsers, actorId, previousMentionIds = []) => {
@@ -234,6 +255,7 @@ export const getFeed = async (req, res) => {
       .sort({ createdAt: -1, _id: -1 })
       .limit(pageSize + 1)
       .populate("author", AUTHOR_FIELDS)
+      .populate("taggedUsers", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);
 
     const hasMore = posts.length > pageSize;
@@ -288,6 +310,7 @@ export const searchPosts = async (req, res) => {
       .sort({ createdAt: -1, _id: -1 })
       .limit(50)
       .populate("author", AUTHOR_FIELDS)
+      .populate("taggedUsers", AUTHOR_FIELDS)
       .populate("comments.user", AUTHOR_FIELDS);
 
     const viewer = await User.findById(req.userId).select("savedPosts");
@@ -357,6 +380,7 @@ export const createPost = async (req, res) => {
     if (validationError) return res.status(400).json({ message: validationError });
 
     const mentionedUsers = await resolvePostMentions(text, req.userId);
+    const taggedUsers = await resolveTaggedUsers(req.body.taggedUsers || "[]", req.userId);
     const storedMedia = await uploadSubmittedMedia(media);
     uploadedAsset = media?.file ? storedMedia : null;
     const post = await Post.create({
@@ -365,10 +389,12 @@ export const createPost = async (req, res) => {
       media: cleanMedia(storedMedia),
       hashtags: extractHashtags(text),
       mentions: mentionedUsers.map((mentionedUser) => mentionedUser._id),
+      taggedUsers: taggedUsers.map((user) => user._id),
     });
     postCreated = true;
     await post.populate("author", AUTHOR_FIELDS);
-    notifyPostMentions(post, mentionedUsers, req.userId);
+    await post.populate("taggedUsers", AUTHOR_FIELDS);
+    notifyPostMentions(post, [...new Map([...mentionedUsers, ...taggedUsers].map((user) => [String(user._id), user])).values()], req.userId);
     void notifyFollowersOfPost({
       authorId: req.userId,
       authorName: post.author.username,
@@ -408,8 +434,11 @@ export const updatePost = async (req, res) => {
     );
     if (validationError) return res.status(400).json({ message: validationError });
 
-    const previousMentionIds = post.mentions || [];
+    const previousMentionIds = [...(post.mentions || []), ...(post.taggedUsers || [])];
     const mentionedUsers = await resolvePostMentions(text, req.userId);
+    const taggedUsers = Object.hasOwn(req.body, "taggedUsers")
+      ? await resolveTaggedUsers(req.body.taggedUsers, req.userId)
+      : null;
     const previousMedia = post.media;
     const storedMedia = await uploadSubmittedMedia(media);
     uploadedAsset = media?.file ? storedMedia : null;
@@ -417,6 +446,7 @@ export const updatePost = async (req, res) => {
     post.media = cleanMedia(storedMedia);
     post.hashtags = extractHashtags(text);
     post.mentions = mentionedUsers.map((mentionedUser) => mentionedUser._id);
+    if (taggedUsers) post.taggedUsers = taggedUsers.map((user) => user._id);
     post.isEdited = true;
     post.editedAt = new Date();
     await post.save();
@@ -425,7 +455,9 @@ export const updatePost = async (req, res) => {
       await deleteMediaAssets([previousMedia]);
     }
     await post.populate("author", AUTHOR_FIELDS);
-    notifyPostMentions(post, mentionedUsers, req.userId, previousMentionIds);
+    await post.populate("taggedUsers", AUTHOR_FIELDS);
+    const tagUsers = taggedUsers || post.taggedUsers || [];
+    notifyPostMentions(post, [...new Map([...mentionedUsers, ...tagUsers].map((user) => [String(user._id), user])).values()], req.userId, previousMentionIds);
     res.json({ post });
   } catch (error) {
     if (uploadedAsset && !postSaved) await deleteMediaAssets([uploadedAsset]);
@@ -477,7 +509,7 @@ export const toggleLike = async (req, res) => {
         postId: post._id,
         title: "New like",
         body: `${actor?.username || "Someone"} liked your post.`,
-        url: "#/",
+        url: `#/post/${post._id}`,
         tag: `like-${post._id}-${req.userId}`,
         inAppType: "like",
       }).catch((error) => console.error("Could not notify post author:", error.message));
@@ -485,6 +517,22 @@ export const toggleLike = async (req, res) => {
     res.json({ likes: post.likes });
   } catch (error) {
     res.status(500).json({ message: "Could not update the like." });
+  }
+};
+
+export const getPost = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Post not found." });
+  try {
+    const restrictions = await getVisibilityRestrictions(req.userId);
+    if (!restrictions) return res.status(404).json({ message: "Post not found." });
+    const post = await Post.findOne({ _id: req.params.id, author: { $nin: restrictions.hiddenIds } })
+      .populate("author", AUTHOR_FIELDS).populate("taggedUsers", AUTHOR_FIELDS).populate("comments.user", AUTHOR_FIELDS);
+    if (!post) return res.status(404).json({ message: "Post not found." });
+    const viewer = await User.findById(req.userId).select("savedPosts");
+    const visible = filterBlockedComments([post], restrictions.blockedIds);
+    res.json({ post: includeBookmarkState(visible, viewer?.savedPosts || [])[0] });
+  } catch {
+    res.status(500).json({ message: "Could not load this post." });
   }
 };
 
@@ -505,9 +553,15 @@ export const addComment = async (req, res) => {
       return res.status(404).json({ message: "Post not found." });
     }
 
+    const parentId = req.body.parentId || null;
+    const parent = parentId && mongoose.isValidObjectId(parentId) ? post.comments.id(parentId) : null;
+    if (parentId && (!parent || parent.parentId)) {
+      return res.status(400).json({ message: "Choose a top level comment to reply to." });
+    }
+
     const storedMedia = await uploadSubmittedMedia(media);
     uploadedAsset = media?.file ? storedMedia : null;
-    post.comments.push({ user: req.userId, text: text.trim(), media: cleanMedia(storedMedia) });
+    post.comments.push({ user: req.userId, text: text.trim(), media: cleanMedia(storedMedia), parentId });
     await post.save();
     commentSaved = true;
     await post.populate("comments.user", AUTHOR_FIELDS);
@@ -521,10 +575,19 @@ export const addComment = async (req, res) => {
         postId: post._id,
         title: "New reply",
         body: `${actor?.username || "Someone"} replied to your post.`,
-        url: "#/",
+        url: `#/post/${post._id}`,
         tag: `reply-${post._id}-${post.comments[post.comments.length - 1]?._id}`,
         inAppType: "comment",
       }).catch((error) => console.error("Could not notify post author:", error.message));
+    }
+    const parentAuthorId = parent && String(parent.user?._id || parent.user);
+    if (parentAuthorId && parentAuthorId !== req.userId && parentAuthorId !== post.author.toString()) {
+      void notifyUser({
+        userId: parentAuthorId, actorId: req.userId, postId: post._id,
+        title: "New comment reply", body: "Someone replied to your comment.",
+        url: `#/post/${post._id}`, tag: `reply-${post._id}-${post.comments.at(-1)._id}`,
+        inAppType: "comment",
+      }).catch((error) => console.error("Could not notify comment author:", error.message));
     }
 
     res.status(201).json({ comments: visibleComments });
@@ -601,7 +664,9 @@ export const deleteComment = async (req, res) => {
       return res.status(403).json({ message: "You can only delete your own replies." });
     }
 
+    const children = post.comments.filter((item) => String(item.parentId) === String(comment._id));
     const mediaToDelete = comment.media;
+    children.forEach((item) => { item.parentId = null; });
     post.comments.pull(req.params.commentId);
     await post.save();
     await deleteMediaAssets([mediaToDelete]);

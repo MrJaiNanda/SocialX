@@ -34,6 +34,7 @@ const getDestination = (notification) => {
   if (notification.type === "message" && actorUsername) {
     return `/chat/${encodeURIComponent(actorUsername)}`;
   }
+  if (notification.post?._id) return "/post/" + encodeURIComponent(notification.post._id);
   if (notification.post?.authorUsername) {
     return `/profile/${encodeURIComponent(notification.post.authorUsername)}`;
   }
