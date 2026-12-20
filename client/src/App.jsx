@@ -1,4 +1,5 @@
 import { Routes, Route, Link, useLocation } from "react-router-dom";
+import { useState } from "react";
 import Navbar from "./components/Navbar.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import Feed from "./pages/Feed.jsx";
@@ -18,6 +19,7 @@ import Notifications from "./pages/Notifications.jsx";
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
   const { pathname } = useLocation();
+  const [messagesCollapsed, setMessagesCollapsed] = useState(false);
   const messagesPage = pathname === "/chat" || pathname.startsWith("/chat/");
 
   return (
@@ -49,7 +51,9 @@ export default function App() {
         </div>
       )}
       {user && <InAppNotifications />}
-      <div className={user && !messagesPage ? "xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6 xl:pr-6" : ""}>
+      <div className={user && !messagesPage
+        ? `xl:grid xl:gap-6 xl:pr-6 ${messagesCollapsed ? "xl:grid-cols-[minmax(0,1fr)_64px]" : "xl:grid-cols-[minmax(0,1fr)_340px]"}`
+        : ""}>
       <main className="min-w-0">
       <Routes>
         <Route
@@ -107,7 +111,8 @@ export default function App() {
         <Route path="*" element={<p className="text-center text-subtext py-20">Page not found.</p>} />
       </Routes>
       </main>
-      {user && <ChatDock page={messagesPage} />}
+      {user && <ChatDock page={messagesPage} collapsed={messagesCollapsed}
+        onToggleCollapsed={() => setMessagesCollapsed((value) => !value)} />}
       </div>
     </div>
   );

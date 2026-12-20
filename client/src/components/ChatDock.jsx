@@ -8,13 +8,13 @@ import MediaPicker, { MediaAttachment } from "./MediaPicker.jsx";
 import { createMediaFormData, prepareAudio } from "../utils/media.js";
 import { formatMessageDate } from "../utils/messageDisplay.js";
 
-export default function ChatDock({ page = false }) {
+export default function ChatDock({ page = false, collapsed = false, onToggleCollapsed }) {
   const { user } = useAuth();
   const { socket, connected, onlineUserIds } = useSocket();
   const location = useLocation();
   const navigate = useNavigate();
   const [wideScreen, setWideScreen] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
-  const open = page || wideScreen;
+  const open = page || (wideScreen && !collapsed);
   const minimized = false;
   const [conversations, setConversations] = useState([]);
   const [selectedUsername, setSelectedUsername] = useState("");
@@ -389,6 +389,19 @@ export default function ChatDock({ page = false }) {
 
   if (!user) return null;
 
+  if (!page && collapsed) {
+    return (
+      <aside aria-label="Collapsed messages" className="sticky top-14 hidden h-fit justify-center border-x border-b border-border bg-surface py-3 xl:flex">
+        <button type="button" onClick={onToggleCollapsed} aria-label="Expand messages" title="Expand messages"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-brand hover:bg-muted">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6">
+            <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+          </svg>
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <aside aria-label="Messages" className={page
       ? "mx-auto flex h-[calc(100dvh-9rem)] min-h-0 w-full max-w-4xl flex-col bg-surface sm:my-4 sm:h-[calc(100dvh-7rem)] sm:rounded-2xl sm:border sm:border-border"
@@ -409,6 +422,12 @@ export default function ChatDock({ page = false }) {
         ) : <h2 className="flex-1 font-bold text-ink">Messages</h2>}
         {!page && <button type="button" onClick={() => navigate(selectedUsername ? "/chat/" + encodeURIComponent(selectedUsername) : "/chat")}
           className="rounded-full px-2 py-1 text-xs font-semibold text-brand">Expand</button>}
+        {!page && <button type="button" onClick={onToggleCollapsed} aria-label="Minimize messages" title="Minimize messages"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-subtext hover:bg-muted">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+            <path d="M5 12h14" />
+          </svg>
+        </button>}
       </div>
                 {selectedUsername ? (
                   <>
