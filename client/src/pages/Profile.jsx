@@ -289,7 +289,7 @@ export default function Profile() {
                   {savingFollow ? "Saving..." : profile.isFollowing ? "Following" : "Follow"}
                 </button>
                 {profile.canMessage && (
-                  <MessageUserButton userId={profile._id} username={profile.username} />
+                  <MessageUserButton username={profile.username} />
                 )}
               </div>
             )}
