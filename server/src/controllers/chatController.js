@@ -180,6 +180,62 @@ export const getConversation = async (req, res) => {
   }
 };
 
+export const reactToMessage = async (req, res) => {
+  const { emoji } = req.body;
+  if (!["❤️", "👍", "😂", "😮", "😢", "🔥"].includes(emoji) ||
+    !mongoose.isValidObjectId(req.params.messageId)) {
+    return res.status(400).json({ message: "Choose a valid reaction." });
+  }
+  try {
+    const { viewer, target, blocked } = await getChatTarget(req.userId, req.params.username);
+    if (!target || blocked) return res.status(404).json({ message: "Conversation not found." });
+    const conversation = await Conversation.findOne({
+      participants: { $all: [req.userId, target._id], $size: 2 },
+    });
+    if (!conversation) return res.status(404).json({ message: "Conversation not found." });
+    const userId = new mongoose.Types.ObjectId(req.userId);
+    const ownReactions = { $filter: {
+      input: "$$existing", as: "r", cond: { $eq: ["$$r.user", userId] },
+    } };
+    const ownEmojis = { $map: { input: ownReactions, as: "r", in: "$$r.emoji" } };
+    const otherReactions = { $filter: {
+      input: "$$existing", as: "r", cond: { $ne: ["$$r.user", userId] },
+    } };
+    const updated = { $let: {
+      vars: { existing: { $ifNull: ["$reactions", []] } },
+      in: { $concatArrays: [
+        otherReactions,
+        { $cond: [{ $in: [emoji, ownEmojis] }, [], [{ user: userId, emoji }]] },
+      ] },
+    } };
+    const before = await Message.findOneAndUpdate(
+      { _id: req.params.messageId, conversation: conversation._id },
+      [{ $set: { reactions: updated } }],
+      { new: false }
+    );
+    if (!before) return res.status(404).json({ message: "Message not found." });
+    const previous = before.reactions || [];
+    const same = previous.some((reaction) => String(reaction.user) === req.userId && reaction.emoji === emoji);
+    const reactions = previous.filter((reaction) => String(reaction.user) !== req.userId)
+      .map((reaction) => ({ user: reaction.user, emoji: reaction.emoji }));
+    if (!same) reactions.push({ user: userId, emoji });
+    const payload = { conversationId: String(conversation._id), messageId: String(before._id), reactions };
+    emitToUser(req.userId, "message:reaction", payload);
+    emitToUser(target._id, "message:reaction", payload);
+    if (!same && String(before.sender) !== req.userId) {
+      void notifyUser({
+        userId: before.sender, actorId: req.userId, title: "Message reaction",
+        body: `Someone reacted ${emoji} to your message.`,
+        url: `#/chat/${encodeURIComponent(viewer.username)}`,
+        tag: `reaction-${before._id}-${req.userId}`, inAppType: "reaction",
+      }).catch((error) => console.error("Could not notify reaction:", error.message));
+    }
+    res.json({ reactions });
+  } catch {
+    res.status(500).json({ message: "Could not update reaction." });
+  }
+};
+
 export const markMessagesRead = async (req, res) => {
   const ids = req.body.messageIds;
   if (!Array.isArray(ids) || ids.length > 100 || ids.some((id) => !mongoose.isValidObjectId(id))) {

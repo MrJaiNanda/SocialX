@@ -5,7 +5,7 @@ import { getVisibilityRestrictions } from "../services/moderation.js";
 import mongoose from "mongoose";
 import { emitToUser } from "../socket/index.js";
 
-const ACTIVITY_TYPES = new Set(["all", "like", "comment", "follow", "mention", "message"]);
+const ACTIVITY_TYPES = new Set(["all", "like", "comment", "follow", "mention", "message", "reaction"]);
 
 export const getNotifications = async (req, res) => {
   const page = Number.parseInt(req.query.page, 10) || 1;

@@ -23,9 +23,13 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
   const [historyCursor, setHistoryCursor] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [pendingReads, setPendingReads] = useState([]);
+  const [unreadDivider, setUnreadDivider] = useState(null);
+  const [reactingId, setReactingId] = useState("");
   const chatRequest = useRef(0);
   const preserveScroll = useRef(null);
   const scrollArea = useRef(null);
+  const dividerElement = useRef(null);
+  const jumpToDivider = useRef(false);
   const lastScrolledMessage = useRef(null);
   const [conversationId, setConversationId] = useState("");
   const [typingUserId, setTypingUserId] = useState("");
@@ -68,6 +72,8 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       setLoadingHistory(false);
       setPendingReads([]);
       setMessages([]);
+      setUnreadDivider(null);
+      jumpToDivider.current = false;
     }
     try {
       const response = await api.get(`/chats/${encodeURIComponent(username)}`);
@@ -79,6 +85,12 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       } else {
         setMessages(response.data.messages);
         setHistoryCursor(response.data.nextCursor);
+        const viewerId = String(user?.id || user?._id);
+        const firstUnread = response.data.messages.find((message) =>
+          String(message.sender?._id || message.sender) !== viewerId &&
+          !(message.readBy || []).some((id) => String(id?._id || id) === viewerId));
+        setUnreadDivider(firstUnread?._id || null);
+        jumpToDivider.current = Boolean(firstUnread);
       }
       setError("");
       void loadConversations();
@@ -173,11 +185,13 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       setSelectedUsername(username);
       void loadChat(username);
     } else if (location.pathname === "/chat") {
+      chatRequest.current += 1;
       setSelectedUsername("");
       setConversationId("");
       setMessages([]);
       setPeer(null);
       setPendingReads([]);
+      setUnreadDivider(null);
     }
   }, [location.pathname]);
 
@@ -216,6 +230,11 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
         ? { ...message, readBy: [...new Set([...(message.readBy || []).map(String), String(readerId)])] }
         : message));
     };
+    const handleReaction = ({ conversationId: reactionConversationId, messageId, reactions } = {}) => {
+      if (reactionConversationId !== conversationId || !messageId || !Array.isArray(reactions)) return;
+      setMessages((current) => current.map((message) => message._id === messageId
+        ? { ...message, reactions } : message));
+    };
     const handleTypingStart = ({ conversationId: typingConversationId, userId } = {}) => {
       if (typingConversationId !== conversationId || !userId) return;
       setTypingUserId(String(userId));
@@ -237,6 +256,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
 
     socket.on("message:new", handleNewMessage);
     socket.on("message:read", handleReadReceipt);
+    socket.on("message:reaction", handleReaction);
     socket.on("typing:start", handleTypingStart);
     socket.on("typing:stop", handleTypingStop);
     socket.on("connect", syncAfterReconnect);
@@ -244,6 +264,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
     return () => {
       socket.off("message:new", handleNewMessage);
       socket.off("message:read", handleReadReceipt);
+      socket.off("message:reaction", handleReaction);
       socket.off("typing:start", handleTypingStart);
       socket.off("typing:stop", handleTypingStop);
       socket.off("connect", syncAfterReconnect);
@@ -252,6 +273,13 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
   }, [socket, user, conversationId, open, minimized, selectedUsername]);
 
   useLayoutEffect(() => {
+    if (jumpToDivider.current && dividerElement.current && scrollArea.current) {
+      const area = scrollArea.current;
+      area.scrollTop += dividerElement.current.getBoundingClientRect().top - area.getBoundingClientRect().top;
+      jumpToDivider.current = false;
+      lastScrolledMessage.current = messages[messages.length - 1]?._id;
+      return;
+    }
     if (preserveScroll.current !== null && scrollArea.current) {
       scrollArea.current.scrollTop += scrollArea.current.scrollHeight - preserveScroll.current;
       preserveScroll.current = null;
@@ -271,6 +299,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
     setMessages([]);
     setPeer(null);
     setPendingReads([]);
+    setUnreadDivider(null);
     setMedia(null);
     if (page) navigate("/chat");
   };
@@ -332,6 +361,24 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       setError(requestError.response?.data?.message || "Could not delete this message.");
     } finally {
       setDeletingMessageId("");
+    }
+  };
+
+  const reactToMessage = async (messageId, emoji) => {
+    if (!selectedUsername || reactingId) return;
+    setReactingId(messageId);
+    setError("");
+    try {
+      const { data } = await api.post(
+        `/chats/${encodeURIComponent(selectedUsername)}/messages/${encodeURIComponent(messageId)}/reaction`,
+        { emoji }
+      );
+      setMessages((current) => current.map((message) => message._id === messageId
+        ? { ...message, reactions: data.reactions } : message));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Could not update reaction.");
+    } finally {
+      setReactingId("");
     }
   };
 
@@ -432,7 +479,12 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                       {messages.map((message) => {
                         const own = message.sender._id === user.id || message.sender._id === user._id;
                         return (
-                          <VisibleMessage key={message._id} id={message._id} onVisible={queueRead}
+                          <div key={message._id}>
+                            {unreadDivider === message._id && <div ref={dividerElement} role="separator" aria-label="New messages"
+                              className="mb-3 flex items-center gap-2 text-xs font-semibold text-brand">
+                              <span className="h-px flex-1 bg-brand/40" />New messages<span className="h-px flex-1 bg-brand/40" />
+                            </div>}
+                          <VisibleMessage id={message._id} onVisible={queueRead}
                             observe={!own && open && !minimized && !(message.readBy || []).some((id) => String(id?._id || id) === String(user.id || user._id))}
                             className={`mb-3 flex ${own ? "justify-end" : "justify-start"}`}>
                             <div className={`max-w-[82%] rounded-2xl px-3 py-2 ${own ? "bg-brand text-white" : "border border-border bg-muted text-ink"}`}>
@@ -462,8 +514,33 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                                   {deletingMessageId === message._id ? "Deleting..." : "Delete"}
                                 </button>
                               )}
+                              <div className="mt-1 flex flex-wrap items-center gap-1">
+                                {[...new Set((message.reactions || []).map((reaction) => reaction.emoji))].map((emoji) => (
+                                  <button key={emoji} type="button" disabled={Boolean(reactingId)}
+                                    aria-label={`React ${emoji}`}
+                                    aria-pressed={(message.reactions || []).some((reaction) =>
+                                      reaction.emoji === emoji && String(reaction.user?._id || reaction.user) === String(user.id || user._id))}
+                                    onClick={() => void reactToMessage(message._id, emoji)}
+                                    className="rounded-full bg-surface px-2 py-0.5 text-xs text-ink">
+                                    {emoji} {(message.reactions || []).filter((reaction) => reaction.emoji === emoji).length}
+                                  </button>
+                                ))}
+                                <details className="open:w-full">
+                                  <summary className="cursor-pointer py-1 text-xs" aria-label="Choose reaction">＋ React</summary>
+                                  <div className="mt-1 flex flex-wrap rounded-lg border border-border bg-surface p-1 text-ink">
+                                    {["❤️", "👍", "😂", "😮", "😢", "🔥"].map((emoji) => (
+                                      <button key={emoji} type="button" disabled={Boolean(reactingId)}
+                                        aria-label={`React ${emoji}`} onClick={(event) => {
+                                          event.currentTarget.closest("details").open = false;
+                                          void reactToMessage(message._id, emoji);
+                                        }} className="min-h-8 min-w-8 rounded-md p-1 hover:bg-muted">{emoji}</button>
+                                    ))}
+                                  </div>
+                                </details>
+                              </div>
                             </div>
                           </VisibleMessage>
+                          </div>
                         );
                       })}
                       <div ref={messagesEnd} />

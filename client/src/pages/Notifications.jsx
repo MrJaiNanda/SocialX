@@ -5,6 +5,7 @@ import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "../components/Avatar.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
 import { getActivityText } from "../utils/messageDisplay.js";
+import { groupActivity } from "../utils/groupActivity.js";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -13,6 +14,7 @@ const FILTERS = [
   { id: "follow", label: "Follows" },
   { id: "mention", label: "Mentions" },
   { id: "message", label: "Messages" },
+  { id: "reaction", label: "Reactions" },
 ];
 
 const getTimeGroup = (createdAt) => {
@@ -31,7 +33,7 @@ const getTimeGroup = (createdAt) => {
 
 const getDestination = (notification) => {
   const actorUsername = notification.actor?.username;
-  if (notification.type === "message" && actorUsername) {
+  if (["message", "reaction"].includes(notification.type) && actorUsername) {
     return `/chat/${encodeURIComponent(actorUsername)}`;
   }
   if (notification.post?._id) return "/post/" + encodeURIComponent(notification.post._id);
@@ -108,7 +110,7 @@ export default function Notifications() {
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(notification);
     }
-    return [...groups.entries()];
+    return [...groups.entries()].map(([label, items]) => [label, groupActivity(items)]);
   }, [notifications]);
 
   const markRead = async (notification) => {
@@ -152,8 +154,8 @@ export default function Notifications() {
     }
   };
 
-  const openNotification = async (notification) => {
-    await markRead(notification);
+  const openNotification = async (notification, items = [notification]) => {
+    for (const item of items) await markRead(item);
     navigate(getDestination(notification));
   };
 
@@ -217,7 +219,7 @@ export default function Notifications() {
       ) : notifications.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface px-6 py-14 text-center">
           <h2 className="font-bold text-ink">No activity yet</h2>
-          <p className="mt-2 text-sm text-subtext">New likes, comments, follows, mentions, and messages will show up here.</p>
+          <p className="mt-2 text-sm text-subtext">New likes, comments, follows, mentions, messages, and reactions will show up here.</p>
         </div>
       ) : (
         <div className="space-y-5">
@@ -225,13 +227,15 @@ export default function Notifications() {
             <section key={group} aria-labelledby={`notifications-${group.replace(/\s/g, "-")}`}>
               <h2 id={`notifications-${group.replace(/\s/g, "-")}`} className="mb-2 px-1 text-sm font-bold text-subtext">{group}</h2>
               <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-                {items.map((notification) => {
+                {items.map(({ items: entries, actors }) => {
+                  const notification = entries[0];
+                  const unread = entries.some((item) => !item.readAt);
                   const text = getActivityText(notification);
                   return (
                     <div
                       key={notification._id}
                       className={`flex items-center gap-3 border-b border-border p-4 last:border-b-0 ${
-                        notification.readAt ? "" : "bg-blue-50/70 dark:bg-blue-950/25"
+                        unread ? "bg-blue-50/70 dark:bg-blue-950/25" : ""
                       }`}
                     >
                       <Link
@@ -264,9 +268,10 @@ export default function Notifications() {
                               <VerificationBadges emailVerified={notification.actor?.emailVerified} />
                             </>
                           )}
+                          {actors.length > 1 && <span>and {actors.length - 1} {actors.length === 2 ? "other" : "others"} </span>}
                           <button
                             type="button"
-                            onClick={() => void openNotification(notification)}
+                            onClick={() => void openNotification(notification, entries)}
                             className="text-left hover:text-brand"
                           >
                             {text.action}
@@ -275,7 +280,7 @@ export default function Notifications() {
                         {notification.type !== "message" && notification.post?.text && (
                           <button
                             type="button"
-                            onClick={() => void openNotification(notification)}
+                            onClick={() => void openNotification(notification, entries)}
                             className="mt-1 block w-full truncate text-left text-sm text-subtext hover:text-brand"
                           >
                             {notification.post.text}
@@ -283,7 +288,7 @@ export default function Notifications() {
                         )}
                         <button
                           type="button"
-                          onClick={() => void openNotification(notification)}
+                          onClick={() => void openNotification(notification, entries)}
                           className="mt-1 block text-left"
                         >
                           <time className="text-xs text-subtext" dateTime={notification.createdAt}>
@@ -297,7 +302,7 @@ export default function Notifications() {
                       {notification.type !== "message" && notification.post?.thumbnail && (
                         <img src={notification.post.thumbnail} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" loading="lazy" />
                       )}
-                      {!notification.readAt && (
+                      {unread && (
                         <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand" />
                       )}
                     </div>

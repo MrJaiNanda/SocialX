@@ -12,6 +12,7 @@ export const getActivityText = (notification) => {
     reply: "commented on your post",
     follow: "followed you",
     mention: "mentioned you",
+    reaction: "reacted to your message",
   }[notification.type];
   if (username && action) return { username, action };
   return { username: "", action: notification.body || notification.title };
