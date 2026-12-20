@@ -1,4 +1,4 @@
-import { Routes, Route, Link, useLocation } from "react-router-dom";
+import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import Navbar from "./components/Navbar.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
@@ -19,12 +19,17 @@ import Notifications from "./pages/Notifications.jsx";
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
   const { pathname } = useLocation();
-  const [messagesCollapsed, setMessagesCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const [messagesCollapsed, setMessagesCollapsed] = useState(true);
   const messagesPage = pathname === "/chat" || pathname.startsWith("/chat/");
+  const openDesktopMessages = () => {
+    setMessagesCollapsed(false);
+    if (messagesPage) navigate("/");
+  };
 
   return (
     <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
-      <Navbar />
+      <Navbar onOpenDesktopMessages={openDesktopMessages} />
       <NetworkStatusBanner />
       <PwaUpdateToast />
       {sessionNotice && (
@@ -51,8 +56,8 @@ export default function App() {
         </div>
       )}
       {user && <InAppNotifications />}
-      <div className={user && !messagesPage
-        ? `xl:grid xl:gap-6 xl:pr-6 ${messagesCollapsed ? "xl:grid-cols-[minmax(0,1fr)_64px]" : "xl:grid-cols-[minmax(0,1fr)_340px]"}`
+      <div className={user && !messagesPage && !messagesCollapsed
+        ? "xl:grid xl:gap-6 xl:pr-6 xl:grid-cols-[minmax(0,1fr)_340px]"
         : ""}>
       <main className="min-w-0">
       <Routes>

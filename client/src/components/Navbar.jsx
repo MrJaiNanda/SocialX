@@ -5,8 +5,9 @@ import { useTheme } from "../context/ThemeContext.jsx";
 import api from "../api/axios.js";
 import { useSocket } from "../context/SocketContext.jsx";
 import Avatar from "./Avatar.jsx";
+import { shouldOpenMessagesSidebar } from "../utils/messagesNavigation.js";
 
-export default function Navbar() {
+export default function Navbar({ onOpenDesktopMessages }) {
   const { user, logout } = useAuth();
   const { socket, connected } = useSocket();
   const { theme, toggleTheme } = useTheme();
@@ -131,9 +132,15 @@ export default function Navbar() {
               </Link>
               <Link
                 to="/chat"
-                aria-label="Open chats"
-                title="Open chats"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-subtext hover:bg-muted hover:text-brand"
+                onClick={(event) => {
+                  if (shouldOpenMessagesSidebar(window.matchMedia("(min-width: 1280px)").matches, event)) {
+                    event.preventDefault();
+                    onOpenDesktopMessages();
+                  }
+                }}
+                aria-label="Messages"
+                title="Messages"
+                className="hidden h-10 w-10 items-center justify-center rounded-full text-subtext hover:bg-muted hover:text-brand sm:inline-flex"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
                   <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
