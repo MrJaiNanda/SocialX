@@ -65,7 +65,7 @@ export default function PwaUpdateToast() {
         type="button"
         onClick={applyUpdate}
         disabled={refreshing}
-        className="shrink-0 rounded-full bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+        className="shrink-0 rounded-full bg-brand-fill px-3 py-1.5 font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
       >
         {refreshing ? "Refreshing..." : "Refresh"}
       </button>

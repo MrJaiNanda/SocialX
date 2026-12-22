@@ -70,7 +70,7 @@ export default function CollectionPicker({ postId, onClose, onSaved }) {
       <form onSubmit={create} className="flex gap-2">
         <input aria-label="New collection name" placeholder="Collection name" maxLength={60} value={name}
           onChange={(event) => setName(event.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-ink" />
-        <button disabled={busy || !name.trim()} className="rounded-lg bg-brand px-3 text-sm font-semibold text-white disabled:opacity-50">Create</button>
+        <button disabled={busy || !name.trim()} className="rounded-lg bg-brand-fill px-3 text-sm font-semibold text-white disabled:opacity-50">Create</button>
       </form>
       {error && <p role="alert" className="text-sm text-accent">{error}</p>}
     </div>

@@ -80,7 +80,7 @@ export default function ForgotPassword() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full bg-brand text-white font-semibold py-2.5 rounded-lg hover:bg-brand-dark disabled:opacity-50 transition-colors"
+            className="w-full bg-brand-fill text-white font-semibold py-2.5 rounded-lg hover:bg-brand-dark disabled:opacity-50 transition-colors"
           >
             {submitting ? "Sending code..." : "Send verification code"}
           </button>
@@ -139,7 +139,7 @@ export default function ForgotPassword() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full bg-brand text-white font-semibold py-2.5 rounded-lg hover:bg-brand-dark disabled:opacity-50 transition-colors"
+            className="w-full bg-brand-fill text-white font-semibold py-2.5 rounded-lg hover:bg-brand-dark disabled:opacity-50 transition-colors"
           >
             {submitting ? "Updating password..." : "Update password"}
           </button>

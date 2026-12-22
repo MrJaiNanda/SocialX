@@ -463,7 +463,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
 
   return (
     <aside aria-label="Messages" className={page
-      ? "mx-auto flex h-[calc(100dvh-9rem)] min-h-0 w-full max-w-4xl flex-col bg-surface sm:my-4 sm:h-[calc(100dvh-7rem)] sm:rounded-2xl sm:border sm:border-border"
+      ? "chat-page mx-auto flex h-[calc(100dvh-9rem)] min-h-0 w-full max-w-4xl flex-col bg-surface sm:my-4 sm:h-[calc(100dvh-7rem)] sm:rounded-2xl sm:border sm:border-border"
       : "sticky top-14 hidden h-[calc(100dvh-3.5rem)] min-h-0 flex-col overflow-hidden border-x border-border bg-surface xl:flex"}>
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {incomingAnnouncement && <span key={incomingAnnouncement.id}>{incomingAnnouncement.text}</span>}
@@ -491,7 +491,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
       </div>
                 {selectedUsername ? (
                   <>
-                    <div ref={scrollArea} className="flex-1 overflow-y-auto px-4 py-4">
+                    <div ref={scrollArea} className="chat-scroll-area flex-1 overflow-y-auto px-4 py-4">
                       {historyCursor && <button type="button" onClick={() => void loadHistory()} disabled={loadingHistory}
                         className="mb-3 block w-full text-sm font-semibold text-brand disabled:opacity-50">
                         {loadingHistory ? "Loading..." : "Load older messages"}
@@ -521,7 +521,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                           <VisibleMessage id={message._id} onVisible={queueRead}
                             observe={!own && open && !minimized && !(message.readBy || []).some((id) => String(id?._id || id) === String(user.id || user._id))}
                             className={`mb-3 flex ${own ? "justify-end" : "justify-start"}`}>
-                            <div className={`max-w-[82%] rounded-2xl px-3 py-2 ${own ? "bg-brand text-white" : "border border-border bg-muted text-ink"}`}>
+                            <div className={`max-w-[82%] rounded-2xl px-3 py-2 ${own ? "bg-brand-fill text-white" : "border border-border bg-muted text-ink"}`}>
                               {message.text && <p className="whitespace-pre-wrap break-words text-sm">
                                 {message.text.split(/(https?:\/\/[^\s]+)/g).map((part, index) =>
                                   /^https?:\/\//.test(part)
@@ -529,7 +529,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                                     : part)}
                               </p>}
                               {message.media && <div className={message.text ? "mt-2" : ""}><MediaAttachment media={message.media} /></div>}
-                              <p className={`mt-1 text-[10px] ${own ? "text-white/70" : "text-subtext"}`}>
+                              <p className={`mt-1 text-xs ${own ? "text-white" : "text-subtext"}`}>
                                 <time dateTime={message.createdAt}>
                                   {formatMessageDate(message.createdAt)}
                                 </time>
@@ -542,7 +542,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                                   type="button"
                                   onClick={() => void deleteMessage(message._id)}
                                   disabled={deletingMessageId === message._id}
-                                  className={`mt-1 text-[10px] underline disabled:opacity-50 ${own ? "text-white/70" : "text-subtext"}`}
+                                  className={`mt-1 text-xs underline disabled:opacity-50 ${own ? "text-white" : "text-subtext"}`}
                                   aria-label="Delete message"
                                 >
                                   {deletingMessageId === message._id ? "Deleting..." : "Delete"}
@@ -602,8 +602,8 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                         }}
                           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) sendMessage(event); }}
                           rows={1} placeholder="Write a message..."
-                          className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border border-border bg-muted px-3 py-2 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand" />
-                        <button type="submit" disabled={sending || chatLoading || Boolean(chatLoadError) || !peer || (!text.trim() && !media)} className="h-11 rounded-full bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40">
+                          className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-3 py-2 text-sm text-ink placeholder:text-subtext focus:outline-none focus:ring-2 focus:ring-brand" />
+                        <button type="submit" disabled={sending || chatLoading || Boolean(chatLoadError) || !peer || (!text.trim() && !media)} className="h-11 rounded-full bg-brand-fill px-4 text-sm font-semibold text-white disabled:opacity-40">
                           {sending ? uploadProgress ? `${uploadProgress}%` : "..." : "Send"}
                         </button>
                       </div>
@@ -685,12 +685,12 @@ function ChatList({ conversations, selectedUsername, onlineUserIds, onChoose }) 
               {conversation.peer.displayName || conversation.peer.username}
             </span>
             <span className="block truncate text-xs text-subtext">{conversation.lastMessage || "Start a conversation"}</span>
-            {conversation.lastMessageAt && <span className="block text-[10px] text-subtext">
+            {conversation.lastMessageAt && <span className="block text-xs text-subtext">
               {formatMessageDate(conversation.lastMessageAt)}
             </span>}
           </span>
           {conversation.unreadCount > 0 && (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{conversation.unreadCount}</span>
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-fill px-1 text-xs font-bold text-white">{conversation.unreadCount}</span>
           )}
         </button>
       ))}

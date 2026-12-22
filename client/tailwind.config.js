@@ -11,11 +11,13 @@ export default {
         ink: "rgb(var(--color-ink) / <alpha-value>)",
         brand: {
           DEFAULT: "rgb(var(--color-brand) / <alpha-value>)",
+          fill: "rgb(var(--color-brand-fill) / <alpha-value>)",
           dark: "rgb(var(--color-brand-dark) / <alpha-value>)",
           light: "rgb(var(--color-brand-light) / <alpha-value>)",
         },
         accent: {
           DEFAULT: "rgb(var(--color-accent) / <alpha-value>)",
+          fill: "rgb(var(--color-accent-fill) / <alpha-value>)",
           light: "rgb(var(--color-accent-light) / <alpha-value>)",
         },
         surface: "rgb(var(--color-surface) / <alpha-value>)",

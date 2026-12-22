@@ -228,7 +228,7 @@ export default function Settings() {
               <button
                 type="submit"
                 disabled={savingTopics}
-                className="min-h-11 w-full rounded-full bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                className="min-h-11 w-full rounded-full bg-brand-fill px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {savingTopics ? "Saving..." : "Save topics"}
               </button>
@@ -309,7 +309,7 @@ export default function Settings() {
                 <button
                   type="submit"
                   disabled={verifyingEmail || emailCode.length !== 6}
-                  className="min-h-11 rounded-full bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+                  className="min-h-11 rounded-full bg-brand-fill px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
                 >
                   {verifyingEmail ? "Verifying..." : "Verify email"}
                 </button>

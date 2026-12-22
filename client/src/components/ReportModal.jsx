@@ -40,7 +40,7 @@ export default function ReportModal({ targetType, targetId, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="mt-5 min-h-10 rounded-full bg-brand px-5 text-sm font-semibold text-white"
+              className="mt-5 min-h-10 rounded-full bg-brand-fill px-5 text-sm font-semibold text-white"
             >
               Done
             </button>
@@ -82,7 +82,7 @@ export default function ReportModal({ targetType, targetId, onClose }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-10 rounded-full bg-brand px-5 text-sm font-semibold text-white disabled:opacity-50"
+                className="min-h-10 rounded-full bg-brand-fill px-5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {submitting ? "Submitting..." : "Submit report"}
               </button>

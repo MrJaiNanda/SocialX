@@ -130,7 +130,7 @@ export default function AppSetupPrompt() {
             <button
               type="button"
               onClick={handleInstall}
-              className="min-h-10 rounded-full bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark"
+              className="min-h-10 rounded-full bg-brand-fill px-4 text-sm font-semibold text-white hover:bg-brand-dark"
             >
               {installPrompt ? "Install app" : "How to install"}
             </button>

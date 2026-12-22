@@ -15,7 +15,7 @@ export default function Navbar({ onOpenDesktopMessages }) {
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
   const mobileNavLinkClass = ({ isActive }) =>
-    `flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-colors ${
+    `flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-2 text-xs font-medium transition-colors ${
       isActive ? "text-brand" : "text-subtext hover:text-brand"
     }`;
 
@@ -73,13 +73,13 @@ export default function Navbar({ onOpenDesktopMessages }) {
 
   return (
     <>
-      <header className="sticky top-0 z-10 bg-surface border-b border-border">
-        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <header className="app-header sticky top-0 z-10 bg-surface border-b border-border">
+        <div className="max-w-2xl mx-auto px-2 sm:px-4 min-h-[3.5rem] flex items-center justify-between gap-2">
           <Link to="/" className="text-xl font-extrabold text-brand tracking-tight">
             SocialX
           </Link>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-4">
           <button
             type="button"
             onClick={toggleTheme}
@@ -125,7 +125,7 @@ export default function Navbar({ onOpenDesktopMessages }) {
                   <path d="M10 21h4" />
                 </svg>
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-accent-fill px-1 text-xs font-bold text-white">
                     {unreadBadge}
                   </span>
                 )}
@@ -160,10 +160,10 @@ export default function Navbar({ onOpenDesktopMessages }) {
               </Link>
               <Link
                 to={`/profile/${user.username}`}
-                className="hidden items-center gap-2 text-sm font-medium text-ink hover:text-brand sm:flex"
+                className="hidden min-w-0 items-center gap-2 text-sm font-medium text-ink hover:text-brand sm:flex"
               >
                 <Avatar username={user.username} color={user.avatarColor} profilePhoto={user.profilePhoto} size="sm" />
-                <span className="hidden sm:inline">{user.username}</span>
+                <span className="hidden truncate md:inline">{user.username}</span>
               </Link>
               <button
                 type="button"
@@ -180,7 +180,7 @@ export default function Navbar({ onOpenDesktopMessages }) {
               </Link>
               <Link
                 to="/register"
-                className="text-sm font-semibold bg-brand text-white px-4 py-1.5 rounded-full hover:bg-brand-dark transition-colors"
+                className="text-sm font-semibold bg-brand-fill text-white px-4 py-1.5 rounded-full hover:bg-brand-dark transition-colors"
               >
                 Sign up
               </Link>
@@ -192,7 +192,7 @@ export default function Navbar({ onOpenDesktopMessages }) {
       {user && (
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden"
+          className="mobile-navigation fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 px-1 sm:px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden"
         >
           <div className="mx-auto flex max-w-md items-center justify-around">
             <NavLink to="/" end className={mobileNavLinkClass} aria-label="Home">
@@ -219,7 +219,7 @@ export default function Navbar({ onOpenDesktopMessages }) {
                   <path d="M10 21h4" />
                 </svg>
                 {unreadCount > 0 && (
-                  <span className="absolute -right-2 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
+                  <span className="absolute -right-2 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-accent-fill px-1 text-xs font-bold text-white">
                     {unreadBadge}
                   </span>
                 )}

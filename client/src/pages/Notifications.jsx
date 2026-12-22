@@ -189,7 +189,7 @@ export default function Notifications() {
             onClick={() => setFilter(item.id)}
             className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
               filter === item.id
-                ? "bg-brand text-white"
+                ? "bg-brand-fill text-white"
                 : "border border-border bg-surface text-subtext hover:text-brand"
             }`}
           >
@@ -305,7 +305,7 @@ export default function Notifications() {
                         <img src={notification.post.thumbnail} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" loading="lazy" />
                       )}
                       {unread && (
-                        <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand" />
+                        <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand-fill" />
                       )}
                     </div>
                   );

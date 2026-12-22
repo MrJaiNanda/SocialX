@@ -4,7 +4,7 @@ function VerifiedBadge({ type, label }) {
       role="img"
       aria-label={`${label} verified`}
       title={`${label} verified`}
-      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand text-white"
+      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-fill text-white"
     >
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3 w-3">
         <path d="m3.5 8.2 2.8 2.7 6.2-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

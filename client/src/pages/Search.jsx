@@ -96,7 +96,7 @@ export default function Search() {
             onClick={() => setActiveTab(tab.id)}
             className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${
               activeTab === tab.id
-                ? "bg-brand text-white"
+                ? "bg-brand-fill text-white"
                 : "text-subtext hover:bg-muted hover:text-ink"
             }`}
           >

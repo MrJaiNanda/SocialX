@@ -31,7 +31,7 @@ export default function App() {
   };
 
   return (
-    <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
+    <div className={`app-shell min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
       <PageAnnouncement />
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-3 focus:text-ink"
         onClick={(event) => {

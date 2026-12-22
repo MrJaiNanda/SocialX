@@ -70,7 +70,7 @@ export default function PostForm({ onPostCreated }) {
         <button
           type="submit"
           disabled={(!text.trim() && !media) || submitting}
-          className="bg-brand text-white text-sm font-semibold px-5 py-2 rounded-full hover:bg-brand-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="bg-brand-fill text-white text-sm font-semibold px-5 py-2 rounded-full hover:bg-brand-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {submitting ? uploadProgress ? `Uploading ${uploadProgress}%` : "Posting..." : "Post"}
         </button>

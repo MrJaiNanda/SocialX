@@ -306,7 +306,7 @@ export default function MediaPicker({ media, onChange, showPhotoVideo = true, sh
               type="button"
               onClick={() => void loadGifs(search.trim())}
               disabled={loadingGifs}
-              className="rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-full bg-brand-fill px-3 py-1 text-sm font-semibold text-white disabled:opacity-40"
             >
               Search
             </button>
@@ -359,7 +359,7 @@ export default function MediaPicker({ media, onChange, showPhotoVideo = true, sh
               type="button"
               onClick={addGif}
               disabled={!gifUrl.trim()}
-              className="rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-full bg-brand-fill px-3 py-1 text-sm font-semibold text-white disabled:opacity-40"
             >
               Add GIF
             </button>

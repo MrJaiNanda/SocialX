@@ -131,7 +131,7 @@ export default function Feed() {
             onClick={() => setFeedType(feed.id)}
             className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors sm:text-base ${
               feedType === feed.id
-                ? "bg-brand text-white shadow-sm"
+                ? "bg-brand-fill text-white shadow-sm"
                 : "text-subtext hover:bg-muted hover:text-ink"
             }`}
           >
@@ -174,7 +174,7 @@ export default function Feed() {
       {moreError && <p role="alert" className="text-center text-sm text-accent">{moreError}</p>}
       {nextCursor && (
         <button type="button" onClick={() => void loadMore()} disabled={loadingMore}
-          className="mx-auto mt-4 block rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          className="mx-auto mt-4 block rounded-full bg-brand-fill px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {loadingMore ? "Loading..." : "Load more posts"}
         </button>
       )}

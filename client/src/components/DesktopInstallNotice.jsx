@@ -59,7 +59,7 @@ export default function DesktopInstallNotice() {
       </div>
       <div className="mt-3 flex items-center gap-3">
         <button type="button" onClick={() => void handleInstall()}
-          className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white">
+          className="rounded-full bg-brand-fill px-4 py-2 text-sm font-semibold text-white">
           {installPrompt ? "Install app" : "How to install"}
         </button>
         <button type="button" onClick={dismiss} className="text-sm text-subtext">Not now</button>

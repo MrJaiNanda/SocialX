@@ -285,7 +285,7 @@ export default function Profile() {
                   className={`min-h-10 rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-50 ${
                     profile.isFollowing
                       ? "border border-border bg-surface text-ink hover:border-accent hover:text-accent"
-                      : "bg-brand text-white hover:bg-brand-dark"
+                      : "bg-brand-fill text-white hover:bg-brand-dark"
                   }`}
                 >
                   {savingFollow ? "Saving..." : profile.isFollowing ? "Following" : "Follow"}
@@ -351,7 +351,7 @@ export default function Profile() {
               <button
                 onClick={handleSaveBio}
                 disabled={savingBio}
-                className="text-sm font-semibold bg-brand text-white px-4 py-1.5 rounded-full hover:bg-brand-dark disabled:opacity-50"
+                className="text-sm font-semibold bg-brand-fill text-white px-4 py-1.5 rounded-full hover:bg-brand-dark disabled:opacity-50"
               >
                 {savingBio ? "Saving..." : "Save"}
               </button>

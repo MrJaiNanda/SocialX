@@ -230,7 +230,7 @@ export default function Register() {
             <button
               type="submit"
               disabled={submitting || secondsUntilResend > 0}
-              className="w-full rounded-lg bg-brand py-2.5 font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
+              className="w-full rounded-lg bg-brand-fill py-2.5 font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
             >
               {submitting
                 ? "Sending code..."
@@ -280,7 +280,7 @@ export default function Register() {
             <button
               type="submit"
               disabled={submitting || otp.join("").length !== CODE_LENGTH}
-              className="w-full rounded-lg bg-brand py-2.5 font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
+              className="w-full rounded-lg bg-brand-fill py-2.5 font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
             >
               {submitting ? "Verifying..." : "Verify & Create Account"}
             </button>

@@ -88,7 +88,7 @@ export default function BookmarkCollections() {
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60}
             aria-label="Collection name" placeholder="Collection name"
             className="min-w-0 flex-1 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-ink" />
-          <button disabled={busy || !name.trim()} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          <button disabled={busy || !name.trim()} className="rounded-lg bg-brand-fill px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
             {editing ? "Save name" : "Create collection"}
           </button>
           {editing && <button type="button" onClick={() => { setEditing(""); setName(""); }} className="text-sm text-brand">Cancel</button>}

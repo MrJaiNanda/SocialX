@@ -78,7 +78,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full bg-brand text-white font-semibold py-2.5 rounded-lg hover:bg-brand-dark disabled:opacity-50 transition-colors"
+          className="w-full bg-brand-fill text-white font-semibold py-2.5 rounded-lg hover:bg-brand-dark disabled:opacity-50 transition-colors"
         >
           {submitting ? "Logging in..." : "Log in"}
         </button>
@@ -118,7 +118,7 @@ export default function Login() {
             <button
               type="button"
               onClick={() => navigate("/settings?verifyEmail=1")}
-              className="min-h-11 rounded-full bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark"
+              className="min-h-11 rounded-full bg-brand-fill px-5 text-sm font-semibold text-white hover:bg-brand-dark"
             >
               Continue to verification
             </button>
