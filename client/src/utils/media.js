@@ -3,6 +3,10 @@ export const MAX_VIDEO_BYTES = 3 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
+export const isWebVtt = (value) => typeof value === "string" && value.length <= 16000 &&
+  /^\uFEFF?WEBVTT(?:[ \t].*)?(?:\r?\n)/.test(value) &&
+  /\d{2}:\d{2}(?::\d{2})?\.\d{3}\s+-->\s+\d{2}:\d{2}(?::\d{2})?\.\d{3}/.test(value);
+
 const makeMediaDraft = (file, type) => {
   const previewUrl = URL.createObjectURL(file);
   return { type, value: previewUrl, previewUrl, file, isLocal: true };
@@ -62,11 +66,15 @@ export function createMediaFormData(text, media, { preserveLegacyMedia = false }
   formData.append("text", text);
   if (media?.isLocal && media.file) {
     formData.append("mediaType", media.type);
+    formData.append("mediaAccessibility", JSON.stringify({ description: media.description,
+      transcript: media.transcript, captionsVtt: media.captionsVtt, captionLanguage: media.captionLanguage }));
     formData.append("file", media.file, media.file.name || `socialx-${media.type}`);
   } else if (media?.value?.startsWith("data:")) {
     if (!preserveLegacyMedia) {
       throw new Error("This legacy attachment can stay on its existing post but cannot be uploaded again.");
     }
+    formData.append("mediaAccessibility", JSON.stringify({ description: media.description,
+      transcript: media.transcript, captionsVtt: media.captionsVtt, captionLanguage: media.captionLanguage }));
   } else {
     formData.append("media", media ? JSON.stringify(media) : "null");
   }

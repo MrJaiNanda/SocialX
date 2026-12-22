@@ -23,6 +23,26 @@ export const parseMediaPayload = (media) => {
   }
 };
 
+export const isWebVtt = (value) => typeof value === "string" && value.length <= 16000 &&
+  /^\uFEFF?WEBVTT(?:[ \t].*)?(?:\r?\n)/.test(value) &&
+  /\d{2}:\d{2}(?::\d{2})?\.\d{3}\s+-->\s+\d{2}:\d{2}(?::\d{2})?\.\d{3}/.test(value);
+
+export const mediaAccessibility = (media) => {
+  const result = {};
+  if (["photo", "gif", "video"].includes(media?.type) && typeof media.description === "string") {
+    result.description = media.description.trim().slice(0, 300);
+  }
+  if (["audio", "video"].includes(media?.type) && typeof media.transcript === "string") {
+    result.transcript = media.transcript.trim().slice(0, 4000);
+  }
+  if (media?.type === "video" && typeof media.captionsVtt === "string") {
+    result.captionsVtt = isWebVtt(media.captionsVtt) ? media.captionsVtt : "";
+    result.captionLanguage = typeof media.captionLanguage === "string" && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(media.captionLanguage)
+      ? media.captionLanguage.slice(0, 35) : "en";
+  }
+  return result;
+};
+
 export const isValidMedia = (media, { allowLegacy = false } = {}) => {
   if (media === null || media === undefined) return true;
   if (!media || typeof media !== "object" || Array.isArray(media)) return false;
@@ -54,9 +74,10 @@ export const cleanMedia = (media) => {
       url: media.url,
       publicId: media.publicId,
       resourceType: media.resourceType,
+      ...mediaAccessibility(media),
     };
   }
-  return { type: media.type, value: media.value };
+  return { type: media.type, value: media.value, ...mediaAccessibility(media) };
 };
 
 export const isSameLegacyMedia = (submitted, existing) =>

@@ -5,7 +5,7 @@ import Message from "../models/Message.js";
 import { notifyUser } from "../services/pushNotifications.js";
 import { getUploadDetails } from "../middleware/upload.js";
 import { deleteMediaAssets, uploadMediaBuffer } from "../services/mediaStorage.js";
-import { cleanMedia, isValidMedia, parseMediaPayload } from "../services/mediaPayload.js";
+import { cleanMedia, isValidMedia, mediaAccessibility, parseMediaPayload } from "../services/mediaPayload.js";
 import { getVisibilityRestrictions, usersAreBlocked } from "../services/moderation.js";
 import { emitToUser } from "../socket/index.js";
 import { beforePageCursor, decodePageCursor, encodePageCursor } from "../services/pageCursor.js";
@@ -326,6 +326,7 @@ export const sendMessage = async (req, res) => {
         publicId: "upload-pending",
         resourceType: details.resourceType,
         file: req.file,
+        ...mediaAccessibility({ ...parseMediaPayload(req.body.mediaAccessibility), type: details.type }),
       };
     }
     media = validateMedia(media);
@@ -353,7 +354,7 @@ export const sendMessage = async (req, res) => {
         folder: "socialx/chat",
         resourceType: media.resourceType,
       });
-      storedMedia = { type: media.type, ...uploaded };
+      storedMedia = { type: media.type, ...uploaded, ...mediaAccessibility(media) };
       uploadedAsset = storedMedia;
     }
 

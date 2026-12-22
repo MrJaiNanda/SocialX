@@ -7,6 +7,10 @@ const mediaSchema = new mongoose.Schema(
     url: { type: String, maxlength: 4096 },
     publicId: { type: String, maxlength: 512 },
     resourceType: { type: String, enum: ["image", "video", "raw"] },
+    description: { type: String, maxlength: 300 },
+    transcript: { type: String, maxlength: 4000 },
+    captionsVtt: { type: String, maxlength: 16000 },
+    captionLanguage: { type: String, maxlength: 35 },
   },
   { _id: false }
 );

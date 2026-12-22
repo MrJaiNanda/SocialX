@@ -12,6 +12,7 @@ import {
   isSameCloudMedia,
   isSameLegacyMedia,
   isValidMedia,
+  mediaAccessibility,
   parseMediaPayload,
 } from "../services/mediaPayload.js";
 import {
@@ -126,14 +127,20 @@ const getMediaInput = (req, existing = null) => {
       resourceType: details.resourceType,
       file: req.file,
       folder: "socialx/posts",
+      ...mediaAccessibility({ ...parseMediaPayload(req.body.mediaAccessibility), type: details.type }),
     };
   }
 
   const media = parseMediaPayload(req.body.media);
   if (media === false) return false;
-  if (media === undefined) return existing;
-  if (isSameLegacyMedia(media, existing)) return existing;
-  if (isSameCloudMedia(media, existing)) return existing;
+  if (media === undefined) {
+    const accessibility = parseMediaPayload(req.body.mediaAccessibility);
+    return existing && accessibility ? { ...(existing.toObject?.() || existing),
+      ...mediaAccessibility({ ...accessibility, type: existing.type }) } : existing;
+  }
+  if (isSameLegacyMedia(media, existing) || isSameCloudMedia(media, existing)) {
+    return { ...(existing.toObject?.() || existing), ...mediaAccessibility(media) };
+  }
   if (media?.url) return false;
   return media;
 };
@@ -144,7 +151,7 @@ const uploadSubmittedMedia = async (media) => {
     folder: media.folder,
     resourceType: media.resourceType,
   });
-  return { type: media.type, ...uploaded };
+  return { type: media.type, ...uploaded, ...mediaAccessibility(media) };
 };
 
 const reportMediaError = (res, error, fallbackMessage) =>

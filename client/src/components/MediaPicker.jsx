@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import api from "../api/axios.js";
 import { mediaUrl, prepareDocument, preparePhoto, prepareVideo } from "../utils/media.js";
+import { AccessiblePlayback, MediaAccessibilityFields } from "./MediaAccessibility.jsx";
 
 export const STICKERS = ["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"];
 
@@ -68,7 +69,7 @@ export function MediaAttachment({ media }) {
       <div className="relative my-3 inline-block max-w-full">
         <img
           src={src}
-          alt="GIF"
+          alt={media.description?.trim() || "GIF attachment"}
           loading="lazy"
           referrerPolicy="no-referrer"
           className="max-w-full max-h-64 rounded-xl object-contain"
@@ -100,7 +101,7 @@ export function MediaAttachment({ media }) {
     return (
       <img
         src={src}
-        alt="Photo attachment"
+        alt={media.description?.trim() || "Photo attachment"}
         className="my-3 max-h-64 max-w-full rounded-xl object-contain"
         loading="lazy"
         decoding="async"
@@ -108,22 +109,8 @@ export function MediaAttachment({ media }) {
     );
   }
 
-  if (media.type === "audio") {
-    return <audio controls preload="metadata" src={src} className="my-3 max-w-full" />;
-  }
-
-  if (media.type === "video") {
-    return (
-      <video
-        controls
-        playsInline
-        preload="metadata"
-        src={src}
-        className="my-3 max-h-96 max-w-full rounded-xl bg-black"
-      >
-        Your browser does not support video playback.
-      </video>
-    );
+  if (media.type === "audio" || media.type === "video") {
+    return <AccessiblePlayback media={media} src={src} />;
   }
 
   return null;
@@ -386,6 +373,7 @@ export default function MediaPicker({ media, onChange, showPhotoVideo = true, sh
           {error && <p role="alert" className="mt-2 text-sm text-accent">{error}</p>}
         </div>
       )}
+      <MediaAccessibilityFields media={media} onChange={onChange} />
       {fileError && <p role="alert" className="mt-2 text-sm text-accent">{fileError}</p>}
     </div>
   );
