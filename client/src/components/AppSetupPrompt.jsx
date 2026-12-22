@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useInstall } from "../context/InstallContext.jsx";
 
 const decodeVapidKey = (key) => {
   const padded = key + "=".repeat((4 - (key.length % 4)) % 4);
@@ -10,8 +11,7 @@ const decodeVapidKey = (key) => {
 
 export default function AppSetupPrompt() {
   const { user } = useAuth();
-  const [installPrompt, setInstallPrompt] = useState(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const { installPrompt, isInstalled, install } = useInstall();
   const [showIosHelp, setShowIosHelp] = useState(false);
   const [iosDevice, setIosDevice] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState("default");
@@ -20,29 +20,11 @@ export default function AppSetupPrompt() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const standalone = window.matchMedia("(display-mode: standalone)").matches ||
-      window.navigator.standalone === true;
-    setIsInstalled(standalone);
     const iosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
       (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
     setIosDevice(iosDevice);
     if ("Notification" in window) setNotificationPermission(Notification.permission);
 
-    const handleInstallPrompt = (event) => {
-      event.preventDefault();
-      setInstallPrompt(event);
-    };
-    const handleInstalled = () => {
-      setIsInstalled(true);
-      setInstallPrompt(null);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
-    window.addEventListener("appinstalled", handleInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
-      window.removeEventListener("appinstalled", handleInstalled);
-    };
   }, []);
 
   useEffect(() => {
@@ -69,9 +51,8 @@ export default function AppSetupPrompt() {
       return;
     }
 
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === "accepted") setInstallPrompt(null);
+    try { await install(); }
+    catch { setError("Could not open the install prompt."); }
   };
 
   const handleEnableNotifications = async () => {

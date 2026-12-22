@@ -1,3 +1,4 @@
+import { handleTabListKeyDown } from "../utils/accessibility.js";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import api from "../api/axios.js";
@@ -340,6 +341,7 @@ export default function Profile() {
         {editingBio ? (
           <div className="mt-4">
             <textarea
+              aria-label="Edit profile bio"
               value={bioDraft}
               onChange={(e) => setBioDraft(e.target.value.slice(0, 160))}
               rows={2}
@@ -376,11 +378,11 @@ export default function Profile() {
         )}
       </div>
 
-      <div className="mb-4 flex gap-2 border-b border-border" role="tablist" aria-label="Profile posts">
+      <div className="mb-4 flex gap-2 border-b border-border" role="tablist" onKeyDown={handleTabListKeyDown} aria-label="Profile posts">
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "posts"}
+          id="profile-tab-posts" aria-controls="profile-panel" aria-selected={activeTab === "posts"} tabIndex={activeTab === "posts" ? 0 : -1}
           onClick={() => setActiveTab("posts")}
           className={`border-b-2 px-4 py-2 text-sm font-semibold ${
             activeTab === "posts" ? "border-brand text-brand" : "border-transparent text-subtext"
@@ -392,7 +394,7 @@ export default function Profile() {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "saved"}
+            id="profile-tab-saved" aria-controls="profile-panel" aria-selected={activeTab === "saved"} tabIndex={activeTab === "saved" ? 0 : -1}
             onClick={() => {
               setActiveTab("saved");
               if (!savedPosts.length && !loadingSavedPosts) void loadSavedPosts(1);
@@ -405,7 +407,7 @@ export default function Profile() {
           </button>
         )}
         {isOwnProfile && (
-          <button type="button" role="tab" aria-selected={activeTab === "collections"}
+          <button type="button" role="tab" id="profile-tab-collections" aria-controls="profile-panel" aria-selected={activeTab === "collections"} tabIndex={activeTab === "collections" ? 0 : -1}
             onClick={() => setActiveTab("collections")}
             className={`border-b-2 px-4 py-2 text-sm font-semibold ${activeTab === "collections" ? "border-brand text-brand" : "border-transparent text-subtext"}`}>
             Collections
@@ -413,6 +415,7 @@ export default function Profile() {
         )}
       </div>
 
+      <section id="profile-panel" role="tabpanel" aria-labelledby={`profile-tab-${activeTab}`}>
       {activeTab === "collections" && isOwnProfile ? <BookmarkCollections /> : activeTab === "posts" ? (
         posts.length === 0 ? (
           <p className="text-center text-subtext py-10">No posts yet.</p>
@@ -446,6 +449,7 @@ export default function Profile() {
           )}
         </>
       )}
+      </section>
       {reportAccount && (
         <ReportModal
           targetType="user"

@@ -1,3 +1,4 @@
+import { handleTabListKeyDown } from "../utils/accessibility.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api/axios.js";
@@ -160,7 +161,7 @@ export default function Notifications() {
   };
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-6 pb-24 sm:pb-8">
+    <div className="mx-auto max-w-2xl px-4 py-6 pb-24 sm:pb-8">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-ink">Activity</h1>
@@ -178,13 +179,13 @@ export default function Notifications() {
         </button>
       </header>
 
-      <div role="tablist" aria-label="Filter notifications" className="mb-5 flex gap-2 overflow-x-auto pb-2">
+      <div role="tablist" onKeyDown={handleTabListKeyDown} aria-label="Filter notifications" className="mb-5 flex gap-2 overflow-x-auto pb-2">
         {FILTERS.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
-            aria-selected={filter === item.id}
+            id={`notification-tab-${item.id}`} aria-controls="notification-panel" aria-selected={filter === item.id} tabIndex={filter === item.id ? 0 : -1}
             onClick={() => setFilter(item.id)}
             className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
               filter === item.id
@@ -197,6 +198,7 @@ export default function Notifications() {
         ))}
       </div>
 
+      <section id="notification-panel" role="tabpanel" aria-labelledby={`notification-tab-${filter}`}>
       {error && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-surface p-4 text-sm text-accent">
           <span>{error}</span>
@@ -323,6 +325,7 @@ export default function Notifications() {
           )}
         </div>
       )}
-    </main>
+      </section>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import api from "../api/axios.js";
+import ModalDialog from "./ModalDialog.jsx";
 
 const REASONS = ["Spam", "Harassment", "Inappropriate Content", "Other"];
 
@@ -25,17 +26,7 @@ export default function ReportModal({ targetType, targetId, onClose }) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="report-heading"
+      <ModalDialog labelledBy="report-heading" onClose={submitting ? undefined : onClose}
         className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 shadow-xl"
       >
         <h2 id="report-heading" className="text-lg font-bold text-ink">
@@ -98,7 +89,6 @@ export default function ReportModal({ targetType, targetId, onClose }) {
             </div>
           </form>
         )}
-      </section>
-    </div>
+      </ModalDialog>
   );
 }

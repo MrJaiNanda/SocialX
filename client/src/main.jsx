@@ -5,6 +5,7 @@ import App from "./App.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { SocketProvider } from "./context/SocketContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
+import { InstallProvider } from "./context/InstallContext.jsx";
 import "./index.css";
 
 if ("serviceWorker" in navigator) {
@@ -21,7 +22,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <ThemeProvider>
         <AuthProvider>
           <SocketProvider>
-            <App />
+            <InstallProvider><App /></InstallProvider>
           </SocketProvider>
         </AuthProvider>
       </ThemeProvider>

@@ -1,3 +1,4 @@
+import { handleTabListKeyDown } from "../utils/accessibility.js";
 import { useEffect, useRef, useState } from "react";
 import api from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -112,7 +113,7 @@ export default function Feed() {
       <AppSetupPrompt />
 
       <div
-        role="tablist"
+        role="tablist" onKeyDown={handleTabListKeyDown}
         aria-label="Choose feed"
         className="mb-4 grid grid-cols-2 rounded-xl border border-border bg-surface p-1 shadow-sm"
       >
@@ -125,7 +126,7 @@ export default function Feed() {
             id={`feed-tab-${feed.id}`}
             type="button"
             role="tab"
-            aria-selected={feedType === feed.id}
+            aria-selected={feedType === feed.id} tabIndex={feedType === feed.id ? 0 : -1}
             aria-controls="feed-posts"
             onClick={() => setFeedType(feed.id)}
             className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors sm:text-base ${

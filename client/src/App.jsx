@@ -16,6 +16,8 @@ import NetworkStatusBanner from "./components/NetworkStatusBanner.jsx";
 import PwaUpdateToast from "./components/PwaUpdateToast.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import PostDetail from "./pages/PostDetail.jsx";
+import DesktopInstallNotice from "./components/DesktopInstallNotice.jsx";
+import PageAnnouncement from "./components/PageAnnouncement.jsx";
 
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
@@ -30,6 +32,12 @@ export default function App() {
 
   return (
     <div className={`min-h-screen bg-muted ${user ? "pb-20 sm:pb-0" : ""}`}>
+      <PageAnnouncement />
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-3 focus:text-ink"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}>Skip to main content</a>
       <Navbar onOpenDesktopMessages={openDesktopMessages} />
       <NetworkStatusBanner />
       <PwaUpdateToast />
@@ -57,10 +65,11 @@ export default function App() {
         </div>
       )}
       {user && <InAppNotifications />}
+      {user && <DesktopInstallNotice />}
       <div className={user && !messagesPage && !messagesCollapsed
         ? "xl:grid xl:gap-6 xl:pr-6 xl:grid-cols-[minmax(0,1fr)_340px]"
         : ""}>
-      <main className="min-w-0">
+      <main id="main-content" tabIndex={-1} className="min-w-0">
       <Routes>
         <Route
           path="/"
@@ -120,8 +129,10 @@ export default function App() {
         <Route path="/profile/:username" element={<Profile />} />
         <Route path="*" element={<p className="text-center text-subtext py-20">Page not found.</p>} />
       </Routes>
+      {user && messagesPage && <ChatDock page collapsed={messagesCollapsed}
+        onToggleCollapsed={() => setMessagesCollapsed((value) => !value)} />}
       </main>
-      {user && <ChatDock page={messagesPage} collapsed={messagesCollapsed}
+      {user && !messagesPage && <ChatDock page={false} collapsed={messagesCollapsed}
         onToggleCollapsed={() => setMessagesCollapsed((value) => !value)} />}
       </div>
     </div>

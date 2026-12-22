@@ -49,7 +49,7 @@ export function MentionTextarea({ value, onChange, ...props }) {
   return <div className="min-w-0 flex-1" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) setRange(null);
   }}>
-    <textarea {...props} ref={input} value={value}
+    <textarea {...props} aria-label={props["aria-label"] || props.placeholder || "Text"} ref={input} value={value}
       onChange={(event) => {
         const next = event.target.value.slice(0, props.maxLength || 500);
         onChange(next);
@@ -72,12 +72,12 @@ export function TagPeoplePicker({ people, onChange }) {
         className="rounded-full bg-brand-light px-3 py-1 text-xs text-brand">
         @{person.username} ×
       </button>)}
-      <button type="button" onClick={() => setOpen((value) => !value)}
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}
         className="text-sm font-semibold text-brand">{open ? "Done tagging" : "Tag people"}</button>
     </div>
     {open && <>
       <input value={query} onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search people to tag" className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm text-ink" />
+        aria-label="Search people to tag" placeholder="Search people to tag" className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm text-ink" />
       <Suggestions users={users.filter((user) => !people.some((person) => person._id === user._id))}
         onSelect={(user) => {
           if (people.length < 10) onChange([...people, user]);

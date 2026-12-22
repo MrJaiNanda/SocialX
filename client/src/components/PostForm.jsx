@@ -61,7 +61,7 @@ export default function PostForm({ onPostCreated }) {
       <MediaPicker media={media} onChange={setMedia} />
       <MediaAttachment media={media} />
 
-      {error && <p className="text-accent text-sm mt-2">{error}</p>}
+      {error && <p role="alert" className="text-accent text-sm mt-2">{error}</p>}
 
       <div className="flex items-center justify-between mt-2 pl-[52px]">
         <span className="text-xs text-subtext">

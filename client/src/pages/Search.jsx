@@ -1,3 +1,4 @@
+import { handleTabListKeyDown } from "../utils/accessibility.js";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios.js";
@@ -72,7 +73,7 @@ export default function Search() {
   };
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
+    <div className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
       <header className="mb-5">
         <h1 className="text-2xl font-extrabold text-ink">Search SocialX</h1>
         <p className="mt-1 text-sm text-subtext">
@@ -80,7 +81,7 @@ export default function Search() {
         </p>
       </header>
 
-      <div role="tablist" aria-label="Search type" className="mb-4 grid grid-cols-2 rounded-xl border border-border bg-surface p-1">
+      <div role="tablist" onKeyDown={handleTabListKeyDown} aria-label="Search type" className="mb-4 grid grid-cols-2 rounded-xl border border-border bg-surface p-1">
         {[
           { id: "people", label: "People" },
           { id: "posts", label: "Posts" },
@@ -90,7 +91,7 @@ export default function Search() {
             id={`search-tab-${tab.id}`}
             type="button"
             role="tab"
-            aria-selected={activeTab === tab.id}
+            aria-selected={activeTab === tab.id} tabIndex={activeTab === tab.id ? 0 : -1}
             aria-controls={`search-panel-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
             className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${
@@ -183,6 +184,6 @@ export default function Search() {
           </div>
         )}
       </section>
-    </main>
+    </div>
   );
 }

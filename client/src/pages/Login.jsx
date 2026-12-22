@@ -1,3 +1,4 @@
+import ModalDialog from "../components/ModalDialog.jsx";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -97,11 +98,7 @@ export default function Login() {
       </p>
     </div>
     {verificationPrompt && (
-      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="email-verification-prompt-heading"
+      <ModalDialog labelledBy="email-verification-prompt-heading" onClose={() => navigate("/")}
           className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl"
         >
           <h2 id="email-verification-prompt-heading" className="text-xl font-bold text-ink">
@@ -126,8 +123,7 @@ export default function Login() {
               Continue to verification
             </button>
           </div>
-        </section>
-      </div>
+      </ModalDialog>
     )}
     </>
   );

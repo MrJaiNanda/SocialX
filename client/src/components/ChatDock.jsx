@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from "../utils/accessibility.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axios.js";
@@ -35,6 +36,8 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
   const lastScrolledMessage = useRef(null);
   const [conversationId, setConversationId] = useState("");
   const [typingUserId, setTypingUserId] = useState("");
+  const [incomingAnnouncement, setIncomingAnnouncement] = useState(null);
+  const lastAnnouncedMessage = useRef(null);
   const [text, setText] = useState("");
   const [media, setMedia] = useState(null);
   const [error, setError] = useState("");
@@ -228,6 +231,10 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
         !minimized &&
         selectedUsername === message.sender?.username;
       if (activeChat) {
+        if (message.sender?.username !== user.username && lastAnnouncedMessage.current !== message._id) {
+          lastAnnouncedMessage.current = message._id;
+          setIncomingAnnouncement({ id: message._id, text: `New message from ${message.sender?.displayName || message.sender?.username || "your contact"}` });
+        }
         setMessages((current) => current.some((item) => item._id === message._id)
           ? current
           : [...current, message]);
@@ -299,7 +306,7 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
     }
     const lastId = messages[messages.length - 1]?._id;
     if (lastId && lastId !== lastScrolledMessage.current) {
-      messagesEnd.current?.scrollIntoView({ behavior: "smooth" });
+      messagesEnd.current?.scrollIntoView({ behavior: preferredScrollBehavior() });
     }
     lastScrolledMessage.current = lastId;
   }, [messages]);
@@ -458,6 +465,9 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
     <aside aria-label="Messages" className={page
       ? "mx-auto flex h-[calc(100dvh-9rem)] min-h-0 w-full max-w-4xl flex-col bg-surface sm:my-4 sm:h-[calc(100dvh-7rem)] sm:rounded-2xl sm:border sm:border-border"
       : "sticky top-14 hidden h-[calc(100dvh-3.5rem)] min-h-0 flex-col overflow-hidden border-x border-border bg-surface xl:flex"}>
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {incomingAnnouncement && <span key={incomingAnnouncement.id}>{incomingAnnouncement.text}</span>}
+      </div>
       <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
         {selectedUsername && (
           <button type="button" aria-label="Back to conversations" onClick={backToList}
@@ -572,8 +582,9 @@ export default function ChatDock({ page = false, collapsed = false, onToggleColl
                     <form onSubmit={sendMessage} className="shrink-0 border-t border-border p-3">
                       {error && <p role="alert" className="mb-2 text-xs text-accent">{error}</p>}
                       {media && <MediaAttachment media={media} />}
+                      <span id="chat-compose-help" className="sr-only">Press Enter to send. Press Shift and Enter for a new line.</span>
                       <div className="flex items-end gap-2">
-                        <textarea value={text} onChange={(event) => {
+                        <textarea aria-label="Write a message" aria-describedby="chat-compose-help" value={text} onChange={(event) => {
                           const nextText = event.target.value.slice(0, 2000);
                           setText(nextText);
                           if (conversationId && socket?.connected) {

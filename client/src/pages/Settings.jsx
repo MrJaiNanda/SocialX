@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from "../utils/accessibility.js";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios.js";
@@ -50,7 +51,7 @@ export default function Settings() {
   useEffect(() => {
     if (searchParams.get("verifyEmail") !== "1") return;
     document.getElementById("email-verification")?.scrollIntoView({
-      behavior: "smooth",
+      behavior: preferredScrollBehavior(),
       block: "center",
     });
   }, [searchParams]);
@@ -146,7 +147,7 @@ export default function Settings() {
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 sm:py-8">
+    <div className="mx-auto max-w-3xl px-4 py-6 sm:py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">Settings</h1>
         <p className="mt-1 text-sm text-subtext">
@@ -429,6 +430,6 @@ export default function Settings() {
           </Link>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
