@@ -7,6 +7,7 @@ import {
   localDateKey,
   localTime,
   nextUnpostedSlot,
+  randomDailySlots,
   resetStateForDate,
 } from "../scheduler.js";
 import { loadConfig, validateLiveConfig } from "../config.js";
@@ -14,7 +15,7 @@ import { BotApiClient } from "../apiClient.js";
 import { createMongoBotStateStore } from "../state.js";
 import { runCycle, statusSummary } from "../cli.js";
 
-const slots = ["09:00", "12:00", "15:00", "18:00"];
+const slots = ["09:00", "13:00"];
 const testTopics = ["AI workflows", "digital privacy", "creative practice"];
 const privateEmail = "private@example.invalid";
 const privatePassword = "local-test-password";
@@ -22,7 +23,11 @@ const privatePassword = "local-test-password";
 function makeConfig(overrides = {}) {
   return {
     timezone: "UTC",
-    postTimes: slots,
+    postsPerDay: 2,
+    windowStart: "09:00",
+    windowEnd: "21:00",
+    minPostGapMinutes: 240,
+    random: () => 0,
     topics: testTopics,
     accounts: [{ username: "testbot", email: privateEmail, password: privatePassword }],
     enabled: false,
@@ -89,7 +94,9 @@ function makeLogger() {
 function withBotEnv(values, action) {
   const names = [
     "BOT_ACCOUNTS_JSON",
-    "BOT_POST_TIMES",
+    "BOT_RANDOM_WINDOW_START",
+    "BOT_RANDOM_WINDOW_END",
+    "BOT_MIN_POST_GAP_MINUTES",
     "BOT_TIMEZONE",
     "BOT_TOPICS",
   ];
@@ -111,11 +118,14 @@ function withBotEnv(values, action) {
   }
 }
 
-test("default schedule and timezone remain four Kolkata slots", () => {
+test("default schedule configures two random Kolkata slots in the daytime window", () => {
   withBotEnv({}, () => {
     const config = loadConfig();
     assert.equal(config.timezone, "Asia/Kolkata");
-    assert.deepEqual(config.postTimes, slots);
+    assert.equal(config.postsPerDay, 2);
+    assert.equal(config.windowStart, "09:00");
+    assert.equal(config.windowEnd, "21:00");
+    assert.equal(config.minPostGapMinutes, 240);
   });
 });
 
@@ -123,7 +133,7 @@ test("due slots respect timezone and local-day boundaries", () => {
   const utcDate = new Date("2026-12-25T10:00:00Z");
   assert.equal(localTime("Asia/Kolkata", utcDate), "15:30");
   assert.equal(localDateKey("Asia/Kolkata", utcDate), "2026-12-25");
-  assert.deepEqual(dueSlots(slots, "Asia/Kolkata", utcDate), ["09:00", "12:00", "15:00"]);
+  assert.deepEqual(dueSlots(slots, "Asia/Kolkata", utcDate), ["09:00", "13:00"]);
 
   const afterUtcMidnight = new Date("2026-12-25T19:00:00Z");
   assert.equal(localDateKey("Asia/Kolkata", afterUtcMidnight), "2026-12-26");
@@ -131,23 +141,36 @@ test("due slots respect timezone and local-day boundaries", () => {
   assert.deepEqual(dueSlots(slots, "Asia/Kolkata", afterUtcMidnight), []);
 });
 
-test("configured schedule times reject malformed, impossible, and duplicate values", () => {
-  for (const postTimes of [
-    "9:00,12:00,15:00,18:00",
-    "09:00,12:00,15:00,99:99",
-    "09:00,12:00,12:00,18:00",
-    "09:00,12:00,15:60,18:00",
-  ]) {
-    withBotEnv({ BOT_POST_TIMES: postTimes }, () => {
-      assert.throws(() => loadConfig(), /BOT_POST_TIMES/);
+test("random slots stay inside the configured window and maintain a four-hour gap", () => {
+  for (let seed = 0; seed < 100; seed += 1) {
+    let value = seed / 100;
+    const slots = randomDailySlots("09:00", "21:00", 240, () => {
+      value = (value * 73.123 + 0.173) % 1;
+      return value;
     });
+    assert.equal(slots.length, 2);
+    assert.ok(slots[0] >= "09:00" && slots[0] <= "17:00");
+    assert.ok(slots[1] <= "21:00");
+    const minutes = (slot) => Number(slot.slice(0, 2)) * 60 + Number(slot.slice(3));
+    assert.ok(minutes(slots[1]) - minutes(slots[0]) >= 240);
   }
 });
 
-test("valid custom schedule times are accepted and sorted", () => {
-  withBotEnv({ BOT_POST_TIMES: "22:00,06:15,14:45,10:30" }, () => {
-    assert.deepEqual(loadConfig().postTimes, ["06:15", "10:30", "14:45", "22:00"]);
-  });
+test("random slots reject windows that cannot fit the required separation", () => {
+  assert.throws(() => randomDailySlots("09:00", "12:59", 240), /valid posting window/);
+  assert.throws(() => randomDailySlots("invalid", "21:00", 240), /valid posting window/);
+});
+
+test("random schedule settings reject invalid boundaries and spacing", () => {
+  for (const values of [
+    { BOT_RANDOM_WINDOW_START: "9:00" },
+    { BOT_RANDOM_WINDOW_END: "25:00" },
+    { BOT_RANDOM_WINDOW_START: "20:00", BOT_RANDOM_WINDOW_END: "21:00" },
+    { BOT_MIN_POST_GAP_MINUTES: "0" },
+    { BOT_MIN_POST_GAP_MINUTES: "many" },
+  ]) {
+    withBotEnv(values, () => assert.throws(() => loadConfig(), /posting window|HH:MM/i));
+  }
 });
 
 test("invalid timezone configuration is rejected", () => {
@@ -212,8 +235,8 @@ test("distinct posts on the same subject are allowed by near-duplicate check", (
 });
 
 test("account assignment works with one or multiple configured accounts", () => {
-  assert.deepEqual(slots.map((slot) => accountIndexForSlot(slot, slots)), [0, 1, 2, 3]);
-  assert.deepEqual(slots.map((slot) => accountIndexForSlot(slot, slots, 1)), [0, 0, 0, 0]);
+  assert.deepEqual(slots.map((slot) => accountIndexForSlot(slot, slots)), [0, 1]);
+  assert.deepEqual(slots.map((slot) => accountIndexForSlot(slot, slots, 1)), [0, 0]);
   assert.throws(() => accountIndexForSlot(slots[0], slots, 0), /At least one/);
 });
 
@@ -223,6 +246,7 @@ test("date reset clears daily slots but preserves the persistent content cursor"
     date: "2026-12-25",
     contentCursor: 19,
     postedSlots: ["09:00"],
+    scheduledSlots: slots,
     postIds: ["old"],
   };
   assert.deepEqual(resetStateForDate(previous, "2026-12-26"), {
@@ -230,6 +254,7 @@ test("date reset clears daily slots but preserves the persistent content cursor"
     date: "2026-12-26",
     contentCursor: 19,
     postedSlots: [],
+    scheduledSlots: [],
     postIds: [],
   });
   assert.equal(resetStateForDate(previous, "2026-12-25").contentCursor, 19);
@@ -275,6 +300,7 @@ test("Mongo state adapter persists the cursor and keeps per-post history queries
     key: "daily-posts",
     date: "2026-12-26",
     contentCursor: 9,
+    scheduledSlots: slots,
     postedSlots: ["09:00"],
     postIds: ["post-id"],
   });
@@ -289,11 +315,12 @@ test("Mongo state adapter persists the cursor and keeps per-post history queries
     postId: "post-id",
   });
   assert.equal(calls.saved.update.$set.contentCursor, 9);
+  assert.deepEqual(calls.saved.update.$set.scheduledSlots, slots);
 });
 
 test("immediate post chooses the next unposted daily slot", () => {
   assert.equal(nextUnpostedSlot(slots, []), "09:00");
-  assert.equal(nextUnpostedSlot(slots, ["09:00", "12:00"]), "15:00");
+  assert.equal(nextUnpostedSlot(slots, ["09:00"]), "13:00");
   assert.equal(nextUnpostedSlot(slots, slots), null);
 });
 
@@ -313,6 +340,7 @@ test("successful post advances cursor, slot, and exact-text history", async () =
   assert.deepEqual(published, [composePost(0, testTopics)]);
   assert.equal(store.currentState.contentCursor, 1);
   assert.deepEqual(store.currentState.postedSlots, ["09:00"]);
+  assert.deepEqual(store.currentState.scheduledSlots, slots);
   assert.deepEqual(store.currentState.postIds, ["post-1"]);
   assert.equal(store.hashes.has(hashPost(published[0])), true);
   assert.equal(store.history.includes(published[0]), true);
@@ -343,10 +371,10 @@ test("cursor and unique content persist across simulated dates and worker restar
     stateStore: store,
     logger: makeLogger(),
   });
-  assert.equal(store.currentState.contentCursor, 5);
+  assert.equal(store.currentState.contentCursor, 3);
   assert.equal(store.currentState.date, "2026-12-26");
   assert.deepEqual(store.currentState.postedSlots, slots);
-  assert.equal(new Set(published).size, 5);
+  assert.equal(new Set(published).size, 3);
 });
 
 test("saved exact hash is skipped and overdue slots receive distinct drafts", async () => {
@@ -369,10 +397,10 @@ test("saved exact hash is skipped and overdue slots receive distinct drafts", as
     logger: makeLogger(),
   });
 
-  assert.equal(published.length, 4);
-  assert.equal(new Set(published).size, 4);
+  assert.equal(published.length, 2);
+  assert.equal(new Set(published).size, 2);
   assert.equal(published.includes(firstDraft), false);
-  assert.equal(store.currentState.contentCursor, 5);
+  assert.equal(store.currentState.contentCursor, 3);
   assert.deepEqual(store.currentState.postedSlots, slots);
 });
 
@@ -407,6 +435,7 @@ test("post failure leaves slot, cursor, and successful history unchanged", async
     key: "daily-posts",
     date: "2026-12-26",
     contentCursor: 7,
+    scheduledSlots: slots,
     postedSlots: [],
     postIds: [],
   };
@@ -483,6 +512,7 @@ test("state persistence failure after API success is surfaced and exact text sta
     key: "daily-posts",
     date: "2026-12-26",
     contentCursor: 0,
+    scheduledSlots: slots,
     postedSlots: [],
     postIds: [],
   };
@@ -534,7 +564,7 @@ test("dry-run prints scheduled candidates without using API or state", async () 
     now: () => new Date("2026-12-26T00:00:00Z"),
     logger: output,
   });
-  assert.equal(output.messages.length, 4);
+  assert.equal(output.messages.length, 2);
   assert.ok(output.messages.every((message) => message.startsWith("[DRY-RUN")));
 });
 
@@ -580,3 +610,4 @@ test("API client reauthenticates once after an expired token", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
