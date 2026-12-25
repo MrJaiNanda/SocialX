@@ -25,6 +25,20 @@ export function dueSlots(postTimes, timezone, date = new Date()) {
   return postTimes.filter((slot) => slot <= now);
 }
 
+export function randomDailySlots(windowStart, windowEnd, minGapMinutes = 240, random = Math.random) {
+  const toMinutes = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  const toTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  const start = toMinutes(windowStart);
+  const end = toMinutes(windowEnd);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start ||
+      !Number.isInteger(minGapMinutes) || minGapMinutes < 1 || end - start < minGapMinutes) {
+    throw new Error("A valid posting window and minimum gap are required to choose two daily slots.");
+  }
+  const first = start + Math.floor(random() * (end - start - minGapMinutes + 1));
+  const second = first + minGapMinutes + Math.floor(random() * (end - first - minGapMinutes + 1));
+  return [toTime(first), toTime(second)];
+}
+
 export function resetStateForDate(state, date) {
   const contentCursor = Number.isSafeInteger(state?.contentCursor) && state.contentCursor >= 0
     ? state.contentCursor
@@ -35,6 +49,7 @@ export function resetStateForDate(state, date) {
       key: state.key || "daily-posts",
       contentCursor,
       postedSlots: state.postedSlots || [],
+      scheduledSlots: state.scheduledSlots || [],
       postIds: state.postIds || [],
     };
   }
@@ -43,6 +58,7 @@ export function resetStateForDate(state, date) {
     date,
     contentCursor,
     postedSlots: [],
+    scheduledSlots: [],
     postIds: [],
   };
 }
@@ -56,3 +72,4 @@ export function accountIndexForSlot(slot, postTimes, accountCount = postTimes.le
 export function nextUnpostedSlot(postTimes, postedSlots) {
   return postTimes.find((slot) => !postedSlots.includes(slot)) || null;
 }
+
