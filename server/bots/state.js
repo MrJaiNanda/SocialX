@@ -4,6 +4,7 @@ const botStateSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, index: true },
   date: { type: String, required: true },
   contentCursor: { type: Number, min: 0, default: 0 },
+  scheduledSlots: { type: [String], default: [] },
   postedSlots: { type: [String], default: [] },
   postIds: { type: [String], default: [] },
   updatedAt: { type: Date, default: Date.now },
@@ -41,6 +42,7 @@ export function createMongoBotStateStore({
           $set: {
             date: state.date,
             contentCursor: state.contentCursor,
+            scheduledSlots: state.scheduledSlots,
             postedSlots: state.postedSlots,
             postIds: state.postIds,
             updatedAt: new Date(),
@@ -65,3 +67,4 @@ export function createMongoBotStateStore({
     },
   };
 }
+
