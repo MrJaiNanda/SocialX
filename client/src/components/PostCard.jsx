@@ -393,9 +393,10 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                 aria-label="Edit post text"
                 className="w-full resize-y bg-muted rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand"
               />
-              <TagPeoplePicker people={draftTaggedPeople} onChange={setDraftTaggedPeople} />
-              <MediaPicker media={postDraftMedia} onChange={setPostDraftMedia} />
-              <AttachmentPicker media={postDraftMedia} onChange={setPostDraftMedia} />
+              <TagPeoplePicker people={draftTaggedPeople} onChange={setDraftTaggedPeople}>
+                {(tagAction) => <MediaPicker media={postDraftMedia} onChange={setPostDraftMedia} compactActions
+                  extraActions={<>{tagAction}<AttachmentPicker media={postDraftMedia} onChange={setPostDraftMedia} voiceOnly /></>} />}
+              </TagPeoplePicker>
               <MediaAttachment media={postDraftMedia} />
               {postError && <p role="alert" className="text-accent text-sm mt-1">{postError}</p>}
               <div className="flex justify-end gap-3 mt-2">
@@ -505,11 +506,8 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                         <MediaPicker
                           media={commentDraftMedia}
                           onChange={setCommentDraftMedia}
-                          showPhotoVideo={false}
-                        />
-                        <AttachmentPicker
-                          media={commentDraftMedia}
-                          onChange={setCommentDraftMedia}
+                          compactActions
+                          extraActions={<AttachmentPicker media={commentDraftMedia} onChange={setCommentDraftMedia} voiceOnly />}
                         />
                         <MediaAttachment media={commentDraftMedia} />
                         {commentError && <p role="alert" className="text-accent text-xs mt-1">{commentError}</p>}
@@ -632,8 +630,8 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                         : "Send"}
                     </button>
                   </div>
-                  <MediaPicker media={commentMedia} onChange={setCommentMedia} />
-                  <AttachmentPicker media={commentMedia} onChange={setCommentMedia} />
+                  <MediaPicker media={commentMedia} onChange={setCommentMedia} compactActions
+                    extraActions={<AttachmentPicker media={commentMedia} onChange={setCommentMedia} voiceOnly />} />
                   <MediaAttachment media={commentMedia} />
                   {newCommentError && (
                     <p role="alert" className="text-accent text-sm mt-2">{newCommentError}</p>

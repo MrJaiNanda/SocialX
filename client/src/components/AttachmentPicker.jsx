@@ -59,7 +59,7 @@ function VideoIcon() {
   );
 }
 
-export default function AttachmentPicker({ media, onChange }) {
+export default function AttachmentPicker({ media, onChange, voiceOnly = false }) {
   const fileInput = useRef(null);
   const videoInput = useRef(null);
   const recorder = useRef(null);
@@ -71,9 +71,9 @@ export default function AttachmentPicker({ media, onChange }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!media?.previewUrl) return undefined;
+    if (voiceOnly || !media?.previewUrl) return undefined;
     return () => URL.revokeObjectURL(media.previewUrl);
-  }, [media?.previewUrl]);
+  }, [media?.previewUrl, voiceOnly]);
 
   useEffect(() => () => {
     if (stopTimer.current) clearTimeout(stopTimer.current);
@@ -181,8 +181,9 @@ export default function AttachmentPicker({ media, onChange }) {
   };
 
   return (
-    <div className="mt-2">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className={voiceOnly ? "contents" : "mt-2"}>
+      <div className={voiceOnly ? "contents" : "flex flex-wrap items-center gap-3"}>
+        {!voiceOnly && <>
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
@@ -221,27 +222,32 @@ export default function AttachmentPicker({ media, onChange }) {
           aria-label="Choose a reply video"
         />
         {savingVideo && <span role="status" className="text-xs text-subtext">Preparing video...</span>}
+        </>}
         {!recording ? (
           <button
             type="button"
             onClick={startRecording}
             disabled={savingPhoto || savingVideo}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline disabled:opacity-50"
+            aria-label="Record voice note"
+            title="Record voice note"
+            className={voiceOnly ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand hover:bg-brand/10 disabled:opacity-50" : "inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline disabled:opacity-50"}
           >
             <MicrophoneIcon />
-            Record voice note
+            {!voiceOnly && "Record voice note"}
           </button>
         ) : (
           <button
             type="button"
             onClick={stopRecording}
-            className="text-sm font-semibold text-accent hover:underline"
+            aria-label="Stop recording"
+            title="Stop recording"
+            className={voiceOnly ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent" : "text-sm font-semibold text-accent hover:underline"}
           >
-            Stop recording
+            {voiceOnly ? <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg> : "Stop recording"}
           </button>
         )}
-        {recording && <span role="status" className="text-xs text-accent">Recording (30 sec max)...</span>}
-        {media && media.type !== "gif" && media.type !== "sticker" && (
+        {recording && <span role="status" className={voiceOnly ? "sr-only" : "text-xs text-accent"}>Recording (30 sec max)...</span>}
+        {!voiceOnly && media && media.type !== "gif" && media.type !== "sticker" && (
           <button
             type="button"
             onClick={() => {

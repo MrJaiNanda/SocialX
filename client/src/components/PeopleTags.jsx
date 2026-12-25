@@ -61,20 +61,23 @@ export function MentionTextarea({ value, onChange, ...props }) {
   </div>;
 }
 
-export function TagPeoplePicker({ people, onChange }) {
+export function TagPeoplePicker({ people, onChange, children }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const users = usePeopleSearch(open ? query : "");
-  return <div className="my-2 space-y-2">
-    <div className="flex flex-wrap gap-2">
+  const tagAction = <button type="button" aria-expanded={open} title="Tag people" onClick={() => setOpen((value) => !value)}
+    className="inline-flex h-10 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-brand hover:bg-brand/10">Tag</button>;
+  return <>
+    {children ? children(tagAction) : tagAction}
+    {(people.length > 0 || open) && <div className="my-2 space-y-2">
+    {people.length > 0 && <div className="flex flex-wrap gap-2">
       {people.map((person) => <button type="button" key={person._id}
         onClick={() => onChange(people.filter((item) => item._id !== person._id))}
+        aria-label={`Remove tag for ${person.username}`}
         className="rounded-full bg-brand-light px-3 py-1 text-xs text-brand">
         @{person.username} ×
       </button>)}
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}
-        className="text-sm font-semibold text-brand">{open ? "Done tagging" : "Tag people"}</button>
-    </div>
+    </div>}
     {open && <>
       <input value={query} onChange={(event) => setQuery(event.target.value)}
         aria-label="Search people to tag" placeholder="Search people to tag" className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm text-ink" />
@@ -85,7 +88,8 @@ export function TagPeoplePicker({ people, onChange }) {
           setOpen(false);
         }} />
     </>}
-  </div>;
+    </div>}
+  </>;
 }
 
 export function TaggedPeople({ people }) {

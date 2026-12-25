@@ -12,5 +12,5 @@ export function handleTabListKeyDown(event) {
 }
 
 export function preferredScrollBehavior() {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  return document.documentElement.dataset.motion === "reduced" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
