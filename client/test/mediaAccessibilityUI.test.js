@@ -39,6 +39,25 @@ test("descriptions, captions and transcripts are editable and rendered", async (
     clean();
     render(h(MediaAttachment, { media: { type: "photo", url: "https://example.com/photo.jpg", description: "A tree" } }));
     assert.ok(screen.getByRole("img", { name: "A tree" }));
+    clean();
+    const { TagPeoplePicker } = await server.ssrLoadModule("/src/components/PeopleTags.jsx");
+    const { default: api } = await server.ssrLoadModule("/src/api/axios.js");
+    api.get = async () => ({ data: { users: [{ _id: "alex", username: "alex", displayName: "Alex" }] } });
+    function TaggedComposer() {
+      const [people, setPeople] = React.useState([]);
+      return h(TagPeoplePicker, { people, onChange: setPeople }, (tagAction) =>
+        h(MediaPicker, { media: null, onChange: () => {}, compactActions: true, extraActions: tagAction }));
+    }
+    render(h(TaggedComposer));
+    const tag = screen.getByRole("button", { name: "Tag" });
+    assert.equal(tag.parentElement.contains(screen.getByRole("button", { name: "Add photo" })), true);
+    fireEvent.click(tag);
+    assert.equal(tag.getAttribute("aria-expanded"), "true");
+    fireEvent.change(screen.getByLabelText("Search people to tag"), { target: { value: "al" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Alex.*@alex/ }));
+    assert.ok(screen.getByRole("button", { name: "Remove tag for alex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove tag for alex" }));
+    assert.equal(screen.queryByRole("button", { name: "Remove tag for alex" }), null);
   } finally {
     cleanup?.();
     await server.close();

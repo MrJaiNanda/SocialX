@@ -6,6 +6,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import { SocketProvider } from "./context/SocketContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { InstallProvider } from "./context/InstallContext.jsx";
+import { AccessibilityProvider } from "./context/AccessibilityContext.jsx";
 import "./index.css";
 
 if ("serviceWorker" in navigator) {
@@ -20,11 +21,13 @@ ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <HashRouter>
       <ThemeProvider>
+        <AccessibilityProvider>
         <AuthProvider>
           <SocketProvider>
             <InstallProvider><App /></InstallProvider>
           </SocketProvider>
         </AuthProvider>
+        </AccessibilityProvider>
       </ThemeProvider>
     </HashRouter>
   </React.StrictMode>

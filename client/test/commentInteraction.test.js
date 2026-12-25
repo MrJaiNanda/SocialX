@@ -55,6 +55,12 @@ test("comments open, close and reopen with replies and composer", async () => {
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
     assert.ok(screen.getByText("Example reply"));
     assert.ok(screen.getByPlaceholderText("Write a reply..."));
+    assert.equal(screen.getAllByRole("button", { name: "Add photo" }).length, 1);
+    assert.equal(screen.getAllByRole("button", { name: "Add video" }).length, 1);
+    assert.ok(screen.getByRole("button", { name: "Record voice note" }));
+    const photoAction = screen.getByRole("button", { name: "Add photo" });
+    assert.equal(photoAction.parentElement.contains(screen.getByRole("button", { name: "Record voice note" })), true);
+    assert.equal(screen.queryByText("Record voice note"), null);
     fireEvent.click(toggle);
     assert.equal(screen.queryByPlaceholderText("Write a reply..."), null);
     fireEvent.click(toggle);
@@ -96,7 +102,7 @@ test("comments open, close and reopen with replies and composer", async () => {
     fireEvent.change(screen.getByPlaceholderText("Post text"), { target: { value: "Hello @al" } });
     fireEvent.click(await screen.findByRole("button", { name: /Alex @alex/ }));
     assert.equal(screen.getByPlaceholderText("Post text").value, "Hello @alex ");
-    fireEvent.click(screen.getByRole("button", { name: "Tag people" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tag" }));
     fireEvent.change(screen.getByPlaceholderText("Search people to tag"), { target: { value: "alex" } });
     fireEvent.click(await screen.findByRole("button", { name: /Alex @alex/ }));
     assert.ok(screen.getByRole("link", { name: "@alex" }));
@@ -107,7 +113,7 @@ test("comments open, close and reopen with replies and composer", async () => {
     render(React.createElement(AuthProvider, null,
       React.createElement(PostForm, { onPostCreated: (post) => { created = post; } })));
     fireEvent.change(screen.getByPlaceholderText("What's happening?"), { target: { value: "Hello @alex" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tag people" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tag" }));
     fireEvent.blur(screen.getByPlaceholderText("What's happening?"), {
       relatedTarget: screen.getByPlaceholderText("Search people to tag"),
     });

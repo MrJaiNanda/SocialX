@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios.js";
 import AppSetupPrompt from "../components/AppSetupPrompt.jsx";
+import AccessibilitySettings from "../components/AccessibilitySettings.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 
@@ -192,6 +193,8 @@ export default function Settings() {
             ))}
           </div>
         </section>
+
+        <AccessibilitySettings />
 
         <section
           aria-labelledby="feed-topics-heading"

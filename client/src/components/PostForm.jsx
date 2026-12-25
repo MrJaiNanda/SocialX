@@ -57,23 +57,21 @@ export default function PostForm({ onPostCreated }) {
           className="w-full resize-none bg-transparent text-ink placeholder:text-subtext focus:outline-none text-base"
         />
       </div>
-      <TagPeoplePicker people={taggedPeople} onChange={setTaggedPeople} />
-      <MediaPicker media={media} onChange={setMedia} />
+      <TagPeoplePicker people={taggedPeople} onChange={setTaggedPeople}>
+        {(tagAction) => <MediaPicker media={media} onChange={setMedia} compactActions extraActions={tagAction}
+          trailingAction={<button type="submit" disabled={(!text.trim() && !media) || submitting}
+            className="shrink-0 rounded-full bg-brand-fill px-5 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40">
+            {submitting ? uploadProgress ? `Uploading ${uploadProgress}%` : "Posting..." : "Post"}
+          </button>} />}
+      </TagPeoplePicker>
       <MediaAttachment media={media} />
 
       {error && <p role="alert" className="text-accent text-sm mt-2">{error}</p>}
 
-      <div className="flex items-center justify-between mt-2 pl-[52px]">
+      <div className="mt-2">
         <span className="text-xs text-subtext">
           {text.length}/{MAX_LENGTH}
         </span>
-        <button
-          type="submit"
-          disabled={(!text.trim() && !media) || submitting}
-          className="bg-brand-fill text-white text-sm font-semibold px-5 py-2 rounded-full hover:bg-brand-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >
-          {submitting ? uploadProgress ? `Uploading ${uploadProgress}%` : "Posting..." : "Post"}
-        </button>
       </div>
     </form>
   );

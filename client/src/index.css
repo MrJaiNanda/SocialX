@@ -40,6 +40,49 @@ body {
 
 html { -webkit-text-size-adjust: 100%; }
 
+:root[data-text-size="112"] { font-size: 112.5%; }
+:root[data-text-size="125"] { font-size: 125%; }
+:root[data-text-size="150"] { font-size: 150%; }
+
+:root[data-contrast="high"] {
+  --color-ink: 0 0 0;
+  --color-subtext: 48 48 48;
+  --color-brand: 20 48 170;
+  --color-accent: 145 25 15;
+  --color-border: 100 100 100;
+  --color-surface: 255 255 255;
+  --color-muted: 245 245 245;
+}
+:root[data-theme="dark"][data-contrast="high"] {
+  --color-ink: 255 255 255;
+  --color-subtext: 224 224 224;
+  --color-brand: 175 195 255;
+  --color-accent: 255 160 150;
+  --color-border: 150 150 150;
+  --color-surface: 12 12 12;
+  --color-muted: 0 0 0;
+  --color-brand-light: 30 40 75;
+  --color-accent-light: 60 25 25;
+}
+:root[data-underline-links="true"] a { text-decoration: underline; text-underline-offset: 0.15em; }
+:root[data-focus-highlight="true"] :focus-visible { outline: 4px solid rgb(var(--color-brand)); outline-offset: 3px; }
+:root[data-large-targets="true"] :is(button, [role="button"], select) { min-height: 2.75rem; min-width: 2.75rem; }
+:root:is([data-text-size="125"], [data-text-size="150"]) .app-header > div { flex-wrap: wrap; padding-block: 0.25rem; }
+:root:is([data-text-size="125"], [data-text-size="150"]) .chat-page { height: auto; min-height: 60dvh; }
+:root:is([data-text-size="125"], [data-text-size="150"]) .chat-scroll-area { max-height: 60dvh; min-height: 8rem; }
+@media (max-width: 639px) {
+  :root:is([data-text-size="125"], [data-text-size="150"]) .mobile-navigation { position: static; }
+  :root:is([data-text-size="125"], [data-text-size="150"]) .mobile-navigation > div { flex-wrap: wrap; }
+  :root:is([data-text-size="125"], [data-text-size="150"]) .app-shell { padding-bottom: 0; }
+}
+:root[data-contrast="high"] :focus-visible { outline-width: 3px; }
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 p, h1, h2, h3, h4, li { overflow-wrap: anywhere; }
 
 @media (max-height: 480px) {
