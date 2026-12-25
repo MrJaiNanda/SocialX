@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      publish_one_now:
+        description: "Publish one post now; it counts toward today's two posts."
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -42,9 +48,15 @@ jobs:
           BOT_RANDOM_WINDOW_START: "09:00"
           BOT_RANDOM_WINDOW_END: "21:00"
           BOT_MIN_POST_GAP_MINUTES: "240"
+          PUBLISH_ONE_NOW: ${{ inputs.publish_one_now }}
         run: |
           if [ -z "$BOT_ACCOUNTS_JSON" ] || [ -z "$MONGO_URI" ]; then
             echo "::notice title=Bot scheduler paused::Add BOT_ACCOUNTS_JSON and MONGO_URI under repository Settings > Secrets and variables > Actions."
             exit 0
           fi
-          npm run bot:once
+          if [ "$PUBLISH_ONE_NOW" = "true" ]; then
+            npm run bot:post-now
+          else
+            npm run bot:once
+          fi
+
