@@ -1,0 +1,50 @@
+name: SocialX Bot Scheduler
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: socialx-bot-scheduler
+  cancel-in-progress: false
+
+jobs:
+  post-due-slots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Check out SocialX
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Publish due bot posts
+        env:
+          BOT_ACCOUNTS_JSON: ${{ secrets.BOT_ACCOUNTS_JSON }}
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          BOT_ENABLED: "true"
+          BOT_DRY_RUN: "false"
+          BOT_API_BASE_URL: https://socialx-3fcx.onrender.com/api
+          BOT_TIMEZONE: Asia/Kolkata
+          BOT_RANDOM_WINDOW_START: "09:00"
+          BOT_RANDOM_WINDOW_END: "21:00"
+          BOT_MIN_POST_GAP_MINUTES: "240"
+        run: |
+          if [ -z "$BOT_ACCOUNTS_JSON" ] || [ -z "$MONGO_URI" ]; then
+            echo "::notice title=Bot scheduler paused::Add BOT_ACCOUNTS_JSON and MONGO_URI under repository Settings > Secrets and variables > Actions."
+            exit 0
+          fi
+          npm run bot:once
