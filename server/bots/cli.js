@@ -11,6 +11,7 @@ import {
   localDateKey,
   localTime,
   nextUnpostedSlot,
+  randomDailySlots,
   resetStateForDate,
 } from "./scheduler.js";
 
@@ -40,7 +41,9 @@ export function statusSummary(config) {
     enabled: config.enabled,
     dryRun: config.dryRun,
     timezone: config.timezone,
-    postTimes: config.postTimes,
+    postsPerDay: config.postsPerDay,
+    randomWindow: { start: config.windowStart, end: config.windowEnd },
+    minPostGapMinutes: config.minPostGapMinutes,
     apiBaseUrl: safeApiBaseUrl(config.apiBaseUrl),
     accounts: config.accounts.map(({ username, email, password }) => ({
       username,
@@ -74,8 +77,9 @@ export async function runCycle(config, client, {
   const date = localDateKey(config.timezone, currentDate);
 
   if (dryRun) {
-    config.postTimes.forEach((slot, index) => {
-      const accountIndex = accountIndexForSlot(slot, config.postTimes, config.accounts.length);
+    const slots = randomDailySlots(config.windowStart, config.windowEnd, config.minPostGapMinutes, config.random || Math.random);
+    slots.forEach((slot, index) => {
+      const accountIndex = accountIndexForSlot(slot, slots, config.accounts.length);
       logger.log(`[DRY-RUN ${slot} @${config.accounts[accountIndex].username}] ${composePost(index, config.topics)}`);
     });
     return;
@@ -84,9 +88,17 @@ export async function runCycle(config, client, {
   if (!stateStore) throw new Error("A bot state store is required for live posting.");
   const storedState = await stateStore.load(date);
   let state = resetStateForDate(storedState, date);
+  if (state.scheduledSlots.length !== config.postsPerDay) {
+    state = {
+      ...state,
+      scheduledSlots: randomDailySlots(config.windowStart, config.windowEnd, config.minPostGapMinutes, config.random || Math.random),
+    };
+    await stateStore.saveState(state);
+  }
+  const slots = state.scheduledSlots;
   const due = postNow
-    ? [nextUnpostedSlot(config.postTimes, state.postedSlots)].filter(Boolean)
-    : dueSlots(config.postTimes, config.timezone, currentDate)
+    ? [nextUnpostedSlot(slots, state.postedSlots)].filter(Boolean)
+    : dueSlots(slots, config.timezone, currentDate)
       .filter((slot) => !state.postedSlots.includes(slot));
 
   for (const slot of due) {
@@ -102,7 +114,7 @@ export async function runCycle(config, client, {
       throw error;
     }
 
-    const accountIndex = accountIndexForSlot(slot, config.postTimes, config.accounts.length);
+    const accountIndex = accountIndexForSlot(slot, slots, config.accounts.length);
     const account = config.accounts[accountIndex];
     const result = await client.get(account).createPost(candidate.text);
     const postId = typeof result?.post?._id === "string" && result.post._id
@@ -219,3 +231,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = 1;
   });
 }
+
