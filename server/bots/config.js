@@ -7,16 +7,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, ".env") });
 
 export function loadConfig() {
-  const rawPostTimes = (process.env.BOT_POST_TIMES || "09:00,12:00,15:00,18:00")
-    .split(",")
-    .map((value) => value.trim());
-
-  if (
-    rawPostTimes.length !== 4 ||
-    rawPostTimes.some((value) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) ||
-    new Set(rawPostTimes).size !== rawPostTimes.length
-  ) {
-    throw new Error("BOT_POST_TIMES must contain four unique valid HH:MM times.");
+  const windowStart = process.env.BOT_RANDOM_WINDOW_START || "09:00";
+  const windowEnd = process.env.BOT_RANDOM_WINDOW_END || "21:00";
+  const minPostGapMinutes = Number(process.env.BOT_MIN_POST_GAP_MINUTES || 240);
+  const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (!validTime(windowStart) || !validTime(windowEnd)) {
+    throw new Error("BOT_RANDOM_WINDOW_START and BOT_RANDOM_WINDOW_END must be valid HH:MM times.");
+  }
+  const toMinutes = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  if (toMinutes(windowEnd) - toMinutes(windowStart) < minPostGapMinutes ||
+      !Number.isInteger(minPostGapMinutes) || minPostGapMinutes < 60 || minPostGapMinutes > 720) {
+    throw new Error("The posting window must fit BOT_MIN_POST_GAP_MINUTES, which must be between 60 and 720.");
   }
 
   const topics = process.env.BOT_TOPICS === undefined
@@ -65,7 +66,10 @@ export function loadConfig() {
     dryRun: process.env.BOT_DRY_RUN !== "false",
     apiBaseUrl: (process.env.BOT_API_BASE_URL || "http://localhost:5000/api").replace(/\/$/, ""),
     timezone: process.env.BOT_TIMEZONE || "Asia/Kolkata",
-    postTimes: rawPostTimes.sort(),
+    postsPerDay: 2,
+    windowStart,
+    windowEnd,
+    minPostGapMinutes,
     topics,
     accounts: normalizedAccounts,
   };
@@ -90,3 +94,4 @@ export function validateLiveConfig(config) {
     throw new Error("Replace all CHANGE_ME bot credentials before live bot operations.");
   }
 }
+
