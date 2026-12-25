@@ -1,6 +1,6 @@
 # SocialX daily-post worker
 
-The worker can publish four posts per day, at 09:00, 12:00, 15:00, and 18:00 in `BOT_TIMEZONE`. With one configured bot account, all four posts come from that account. With multiple accounts, slots are distributed between them in order.
+The worker schedules two posts per day at independently randomized times inside `BOT_RANDOM_WINDOW_START` and `BOT_RANDOM_WINDOW_END` in `BOT_TIMEZONE`. The default window is 09:00–21:00, with at least four hours between posts. It stores the chosen times in MongoDB for that date, so restarts do not reshuffle the schedule. With multiple accounts, the two slots are distributed between them in order.
 
 ## Configure accounts
 
@@ -20,11 +20,11 @@ npm run bot:dry-run
 npm run bot:test
 ```
 
-After the API, test database, credentials, and live-mode flags are configured, `npm run bot:post-now` publishes the next unposted daily slot immediately. It still counts toward the four-post daily limit. `npm run bot:once` only runs slots whose scheduled time has arrived.
+After the API, test database, credentials, and live-mode flags are configured, `npm run bot:post-now` publishes the next unposted daily slot immediately. It still counts toward the two-post daily limit. `npm run bot:once` only runs slots whose scheduled time has arrived.
 
 To label matching existing verified accounts as bots, preview the usernames with `npm run bot:mark-accounts`, then use `npm run bot:mark-accounts:confirm` only after verifying that `MONGO_URI` targets your test database.
 
-For live posting, edit the ignored bot env file and set `BOT_ENABLED=true` and `BOT_DRY_RUN=false`. Then run `npm run bot:start` in a separate terminal and stop it with Ctrl+C. `npm run bot:once` only runs schedule slots that are due at that moment.
+For live posting, edit the ignored bot env file and set `BOT_ENABLED=true` and `BOT_DRY_RUN=false`. Then run `npm run bot:start` in a separate terminal and stop it with Ctrl+C. For Render, deploy this as a separate background worker with the same MongoDB connection as the API, the bot credentials, `BOT_API_BASE_URL` set to the deployed API URL, and the same live-mode flags. `npm run bot:once` only runs schedule slots that are due at that moment.
 
 The worker sends normal authenticated requests to SocialX's `/api/posts` endpoint. SocialX stores published posts as usual; MongoDB also stores the worker's daily completed-slot state to avoid repeating completed slots after restart.
 
@@ -37,3 +37,4 @@ The content cursor persists when the local schedule date changes and across work
 Post creation and MongoDB state updates cannot be one atomic operation. If SocialX accepts a post and recording its hash fails, the worker surfaces the failure and the slot remains due; a later retry may repeat it. If the hash is saved but the schedule-state write fails, the next run avoids that exact text but may publish a different draft for the still-due slot. If a successful API response omits the post ID, the worker records the text hash and slot but warns that the post cannot be referenced by ID. The API has no idempotency key, and the current API client retries some transient POST failures; a retry after the server already created the post can create a duplicate. Exactly-once posting across crashes or ambiguous network failures is not guaranteed.
 
 `bot:status` reports whether credentials are configured but does not print their values. `bot:dry-run` stays offline: it does not log in, connect to MongoDB, or write state.
+
