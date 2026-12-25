@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import { fileURLToPath } from "url";
 import path from "path";
+import { DEFAULT_TOPICS } from "./content.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, ".env") });
@@ -18,31 +19,45 @@ export function loadConfig() {
     throw new Error("BOT_POST_TIMES must contain four unique valid HH:MM times.");
   }
 
+  const topics = process.env.BOT_TOPICS === undefined
+    ? [...DEFAULT_TOPICS]
+    : process.env.BOT_TOPICS.split(",").map((topic) => topic.trim());
+  const topicKeys = topics.map((topic) => topic.toLowerCase());
+  if (
+    topics.length === 0 ||
+    topics.some((topic) => !topic || topic.length > 80) ||
+    new Set(topicKeys).size !== topics.length
+  ) {
+    throw new Error("BOT_TOPICS must contain unique, non-empty topics of at most 80 characters.");
+  }
+
   let accounts;
   try {
     accounts = JSON.parse(process.env.BOT_ACCOUNTS_JSON || "[]");
   } catch {
     throw new Error("BOT_ACCOUNTS_JSON must be valid JSON.");
   }
-  if (!Array.isArray(accounts) || accounts.length !== 4) {
-    throw new Error("BOT_ACCOUNTS_JSON must contain exactly four bot accounts.");
+  if (!Array.isArray(accounts) || accounts.length < 1 || accounts.length > 4) {
+    throw new Error("BOT_ACCOUNTS_JSON must contain between one and four bot accounts.");
   }
   const usernames = new Set();
   const normalizedAccounts = [];
-  for (const account of accounts) {
+  for (const [index, account] of accounts.entries()) {
+    const email = process.env[`BOT_ACCOUNT_${index + 1}_EMAIL`] || account?.email;
+    const password = process.env[`BOT_ACCOUNT_${index + 1}_PASSWORD`] || account?.password;
     if (
       !account ||
       typeof account.username !== "string" ||
       !/^[a-zA-Z0-9_]{3,20}$/.test(account.username) ||
-      typeof account.email !== "string" ||
-      typeof account.password !== "string"
+      typeof email !== "string" ||
+      typeof password !== "string"
     ) {
       throw new Error("Each bot account needs a valid username, email, and password.");
     }
     const username = account.username.toLowerCase();
     if (usernames.has(username)) throw new Error("BOT_ACCOUNTS_JSON usernames must be unique.");
     usernames.add(username);
-    normalizedAccounts.push({ ...account, username });
+    normalizedAccounts.push({ ...account, username, email, password });
   }
 
   const config = {
@@ -51,6 +66,7 @@ export function loadConfig() {
     apiBaseUrl: (process.env.BOT_API_BASE_URL || "http://localhost:5000/api").replace(/\/$/, ""),
     timezone: process.env.BOT_TIMEZONE || "Asia/Kolkata",
     postTimes: rawPostTimes.sort(),
+    topics,
     accounts: normalizedAccounts,
   };
 

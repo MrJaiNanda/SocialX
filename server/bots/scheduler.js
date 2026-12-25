@@ -26,15 +26,33 @@ export function dueSlots(postTimes, timezone, date = new Date()) {
 }
 
 export function resetStateForDate(state, date) {
-  if (state?.date === date) return state;
+  const contentCursor = Number.isSafeInteger(state?.contentCursor) && state.contentCursor >= 0
+    ? state.contentCursor
+    : 0;
+  if (state?.date === date) {
+    return {
+      ...state,
+      key: state.key || "daily-posts",
+      contentCursor,
+      postedSlots: state.postedSlots || [],
+      postIds: state.postIds || [],
+    };
+  }
   return {
     key: state?.key || "daily-posts",
     date,
+    contentCursor,
     postedSlots: [],
     postIds: [],
   };
 }
 
-export function accountIndexForSlot(slot, postTimes) {
-  return postTimes.indexOf(slot);
+export function accountIndexForSlot(slot, postTimes, accountCount = postTimes.length) {
+  if (accountCount < 1) throw new Error("At least one bot account is required.");
+  const slotIndex = postTimes.indexOf(slot);
+  return slotIndex < 0 ? -1 : slotIndex % accountCount;
+}
+
+export function nextUnpostedSlot(postTimes, postedSlots) {
+  return postTimes.find((slot) => !postedSlots.includes(slot)) || null;
 }

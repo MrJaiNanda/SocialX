@@ -11,6 +11,7 @@
     "bot:status": "node bots/cli.js --status",
     "bot:dry-run": "node bots/cli.js --dry-run",
     "bot:once": "node bots/cli.js --once",
+    "bot:post-now": "node bots/cli.js --post-now",
     "bot:start": "node bots/cli.js --start",
     "bot:test": "node --test bots/test/*.test.js",
     "bot:mark-accounts": "node scripts/markBots.js",

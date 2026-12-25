@@ -1,66 +1,162 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
+import { pathToFileURL } from "node:url";
 import { loadConfig, validateLiveConfig } from "./config.js";
 import { BotApiClient } from "./apiClient.js";
-import { BotState } from "./state.js";
-import { composePost } from "./content.js";
-import { accountIndexForSlot, dueSlots, localDateKey, localTime, resetStateForDate } from "./scheduler.js";
+import { createMongoBotStateStore } from "./state.js";
+import { composePost, hashPost, isNearDuplicate } from "./content.js";
+import {
+  accountIndexForSlot,
+  dueSlots,
+  localDateKey,
+  localTime,
+  nextUnpostedSlot,
+  resetStateForDate,
+} from "./scheduler.js";
 
 dotenv.config({ path: new URL("../.env", import.meta.url) });
 
-const args = new Set(process.argv.slice(2));
-const dryRunArg = args.has("--dry-run");
-const onceArg = args.has("--once");
-const statusArg = args.has("--status");
-const startArg = args.has("--start");
-
+const MAX_DRAFT_ATTEMPTS = 256;
+const RECENT_POST_LIMIT = 100;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function runCycle(config, client, dryRun) {
-  const date = localDateKey(config.timezone);
+class NoAcceptableDraftError extends Error {}
+
+function safeApiBaseUrl(value) {
+  try {
+    const url = new URL(value);
+    url.username = "";
+    url.password = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return "configured (invalid URL)";
+  }
+}
+
+export function statusSummary(config) {
+  return {
+    enabled: config.enabled,
+    dryRun: config.dryRun,
+    timezone: config.timezone,
+    postTimes: config.postTimes,
+    apiBaseUrl: safeApiBaseUrl(config.apiBaseUrl),
+    accounts: config.accounts.map(({ username, email, password }) => ({
+      username,
+      credentialsConfigured: Boolean(email && password) &&
+        !/CHANGE_ME_/i.test(email) &&
+        !/CHANGE_ME_/i.test(password),
+    })),
+  };
+}
+
+async function findCandidate(config, stateStore, recentPosts, startCursor) {
+  for (let attempt = 0; attempt < MAX_DRAFT_ATTEMPTS; attempt += 1) {
+    const cursor = startCursor + attempt;
+    const text = composePost(cursor, config.topics);
+    const hash = hashPost(text);
+    if (await stateStore.hasPublishedHash(hash)) continue;
+    if (isNearDuplicate(text, recentPosts)) continue;
+    return { text, hash, nextCursor: cursor + 1 };
+  }
+  throw new NoAcceptableDraftError(`No acceptable post found in ${MAX_DRAFT_ATTEMPTS} candidates.`);
+}
+
+export async function runCycle(config, client, {
+  dryRun = false,
+  postNow = false,
+  now = () => new Date(),
+  stateStore,
+  logger = console,
+} = {}) {
+  const currentDate = now();
+  const date = localDateKey(config.timezone, currentDate);
 
   if (dryRun) {
     config.postTimes.forEach((slot, index) => {
-      console.log(`[DRY-RUN ${slot} @${config.accounts[index].username}] ${composePost(index)}`);
+      const accountIndex = accountIndexForSlot(slot, config.postTimes, config.accounts.length);
+      logger.log(`[DRY-RUN ${slot} @${config.accounts[accountIndex].username}] ${composePost(index, config.topics)}`);
     });
     return;
   }
 
-  const storedState = await BotState.findOne({ key: "daily-posts" }).lean();
+  if (!stateStore) throw new Error("A bot state store is required for live posting.");
+  const storedState = await stateStore.load(date);
   let state = resetStateForDate(storedState, date);
-  if (storedState?.date !== date) {
-    state = await BotState.findOneAndUpdate(
-      { key: "daily-posts" },
-      { $set: { date, postedSlots: [], postIds: [], updatedAt: new Date() } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    ).lean();
+  const due = postNow
+    ? [nextUnpostedSlot(config.postTimes, state.postedSlots)].filter(Boolean)
+    : dueSlots(config.postTimes, config.timezone, currentDate)
+      .filter((slot) => !state.postedSlots.includes(slot));
+
+  for (const slot of due) {
+    let candidate;
+    try {
+      const recentPosts = await stateStore.getRecentPosts(RECENT_POST_LIMIT);
+      candidate = await findCandidate(config, stateStore, recentPosts, state.contentCursor);
+    } catch (error) {
+      if (error instanceof NoAcceptableDraftError) {
+        logger.error(`Skipping ${slot}: ${error.message}`);
+        continue;
+      }
+      throw error;
+    }
+
+    const accountIndex = accountIndexForSlot(slot, config.postTimes, config.accounts.length);
+    const account = config.accounts[accountIndex];
+    const result = await client.get(account).createPost(candidate.text);
+    const postId = typeof result?.post?._id === "string" && result.post._id
+      ? result.post._id
+      : null;
+
+    try {
+      await stateStore.recordPublishedPost({
+        hash: candidate.hash,
+        text: candidate.text,
+        postId,
+      });
+    } catch (error) {
+      throw new Error(
+        `SocialX accepted the post for ${slot}, but its duplicate-prevention history could not be saved. The slot remains due and a repeat may be possible.`,
+        { cause: error }
+      );
+    }
+
+    const nextState = {
+      ...state,
+      date,
+      postedSlots: [...new Set([...state.postedSlots, slot])],
+      postIds: postId ? [...state.postIds, postId] : state.postIds,
+      contentCursor: candidate.nextCursor,
+    };
+    try {
+      await stateStore.saveState(nextState);
+    } catch (error) {
+      throw new Error(
+        `SocialX accepted the post for ${slot} and its text hash was saved, but the schedule state could not be saved. The slot remains due; the next run will avoid this exact text but may publish a different draft for that slot.`,
+        { cause: error }
+      );
+    }
+    state = nextState;
+
+    if (!postId) {
+      logger.warn(`Posted ${slot} @${account.username}, tracked by text hash; API response did not include a post ID.`);
+    } else {
+      logger.log(`Posted ${slot} @${account.username}: ${postId}`);
+    }
   }
 
-  const due = dueSlots(config.postTimes, config.timezone).filter((slot) => !state.postedSlots.includes(slot));
-  for (const slot of due) {
-    const index = accountIndexForSlot(slot, config.postTimes);
-    const account = config.accounts[index];
-    const accountClient = client.get(account);
-    const text = composePost(index);
-    const result = await accountClient.createPost(text);
-    const postId = result.post?._id;
-    await BotState.findOneAndUpdate(
-      { key: "daily-posts" },
-      {
-        $set: { date, updatedAt: new Date() },
-        $addToSet: { postedSlots: slot },
-        ...(postId ? { $push: { postIds: postId } } : {}),
-      },
-      { upsert: true, new: true }
-    );
-    console.log(`Posted ${slot} @${account.username}: ${postId ? "created" : "success"}`);
-  }
   if (due.length === 0) {
-    console.log(`No due posts for ${date}.`);
+    logger.log(`No due posts for ${date}.`);
   }
 }
 
-async function main() {
+export async function main(args = new Set(process.argv.slice(2))) {
+  const dryRunArg = args.has("--dry-run");
+  const onceArg = args.has("--once");
+  const postNowArg = args.has("--post-now");
+  const statusArg = args.has("--status");
+  const startArg = args.has("--start");
   let config;
   try {
     config = loadConfig();
@@ -70,28 +166,13 @@ async function main() {
     return;
   }
 
-  if (statusArg) {
-    console.log(JSON.stringify({
-      enabled: config.enabled,
-      dryRun: config.dryRun,
-      timezone: config.timezone,
-      postTimes: config.postTimes,
-      apiBaseUrl: config.apiBaseUrl,
-      accounts: config.accounts.map(({ username, email, password }) => ({
-        username,
-        credentialsConfigured: Boolean(email && password) &&
-          !/CHANGE_ME_/i.test(email) &&
-          !/CHANGE_ME_/i.test(password),
-      })),
-    }, null, 2));
-  }
-
+  if (statusArg) console.log(JSON.stringify(statusSummary(config), null, 2));
   if (dryRunArg) {
-    await runCycle(config, null, true);
+    await runCycle(config, null, { dryRun: true });
     return;
   }
 
-  if (onceArg || startArg) {
+  if (onceArg || postNowArg || startArg) {
     try {
       validateLiveConfig(config);
     } catch (error) {
@@ -116,22 +197,25 @@ async function main() {
         return this.clients.get(key);
       },
     };
-    await runCycle(config, client, false);
+    const stateStore = createMongoBotStateStore();
+    try {
+      await runCycle(config, client, { postNow: postNowArg, stateStore });
+      if (onceArg || postNowArg) return;
 
-    if (onceArg) {
-      await mongoose.disconnect();
-      return;
-    }
-
-    console.log(`Bot worker started at ${localTime(config.timezone)} ${config.timezone}.`);
-    for (;;) {
-      await sleep(60_000);
-      await runCycle(config, client, false);
+      console.log(`Bot worker started at ${localTime(config.timezone)} ${config.timezone}.`);
+      for (;;) {
+        await sleep(60_000);
+        await runCycle(config, client, { stateStore });
+      }
+    } finally {
+      if (onceArg || postNowArg) await mongoose.disconnect();
     }
   }
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
