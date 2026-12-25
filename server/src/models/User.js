@@ -45,6 +45,17 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isBot: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    botLabel: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: "",
+    },
     isEmailVerified: {
       type: Boolean,
       default: false,

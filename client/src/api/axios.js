@@ -51,7 +51,10 @@ api.interceptors.response.use(
       const requestUrl = error.config?.url || "";
       const isAuthEntryPoint =
         /\/auth\/(?:login|register|refresh|forgot-password|reset-password)(?:[?#]|$)/i.test(requestUrl);
-      if (!isAuthEntryPoint && !authFailureHandled) {
+      const isPublicRead =
+        error.config?.method === "get" &&
+        (requestUrl === "/posts" || /^\/(?:posts(?:\/|$)|users\/[^/]+$)/i.test(requestUrl));
+      if (!isAuthEntryPoint && !isPublicRead && !authFailureHandled) {
         authFailureHandled = true;
         localStorage.removeItem("socialx_token");
         handleAuthFailure?.();

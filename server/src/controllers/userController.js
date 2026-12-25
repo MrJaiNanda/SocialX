@@ -110,7 +110,7 @@ export const getUserProfile = async (req, res) => {
   try {
     const usernamePattern = new RegExp(`^${escapeRegex(req.params.username)}$`, "i");
     const user = await User.findOne({ username: usernamePattern }).select(
-      "username displayName emailVerified bio avatarColor profilePhoto createdAt following interests"
+      "username displayName emailVerified bio avatarColor profilePhoto createdAt following interests isBot botLabel"
     );
 
     if (!user) {
@@ -130,9 +130,9 @@ export const getUserProfile = async (req, res) => {
       ? []
       : await Post.find({ author: user._id })
         .sort({ createdAt: -1 })
-        .populate("author", "username avatarColor profilePhoto")
-        .populate("taggedUsers", "username avatarColor profilePhoto")
-        .populate("comments.user", "username avatarColor profilePhoto");
+        .populate("author", "username avatarColor profilePhoto isBot botLabel")
+        .populate("taggedUsers", "username avatarColor profilePhoto isBot botLabel")
+        .populate("comments.user", "username avatarColor profilePhoto isBot botLabel");
 
     const [followerCount, viewer] = await Promise.all([
       User.countDocuments({ following: user._id }),
@@ -159,6 +159,8 @@ export const getUserProfile = async (req, res) => {
         displayName: user.displayName || user.username,
         avatar: user.profilePhoto,
         emailVerified: Boolean(user.emailVerified),
+        isBot: Boolean(user.isBot),
+        botLabel: user.botLabel || "",
         bio: user.bio,
         avatarColor: user.avatarColor,
         profilePhoto: user.profilePhoto,
@@ -186,6 +188,33 @@ export const searchUsers = async (req, res) => {
       return res.status(400).json({ message: "Enter at least 2 characters to search." });
     }
 
+    if (!req.userId) {
+      const matches = await User.find({
+        $or: [
+          { username: { $regex: escapeRegex(query), $options: "i" } },
+          { displayName: { $regex: escapeRegex(query), $options: "i" } },
+        ],
+      })
+        .select("username displayName avatarColor profilePhoto emailVerified isBot botLabel")
+        .limit(50);
+      return res.json({
+        users: matches
+          .map((user) => ({
+            _id: user._id,
+            username: user.username,
+            displayName: user.displayName || user.username,
+            avatarColor: user.avatarColor,
+            profilePhoto: user.profilePhoto,
+            emailVerified: Boolean(user.emailVerified),
+            isBot: Boolean(user.isBot),
+            botLabel: user.botLabel || "",
+            isFollowing: false,
+            canMessage: false,
+          }))
+          .sort((a, b) => a.username.localeCompare(b.username)),
+      });
+    }
+
     const restrictions = await getVisibilityRestrictions(req.userId);
     if (!restrictions) return res.status(404).json({ message: "User not found." });
     const [viewer, matches] = await Promise.all([
@@ -197,7 +226,7 @@ export const searchUsers = async (req, res) => {
           { displayName: { $regex: escapeRegex(query), $options: "i" } },
         ],
       })
-        .select("username displayName avatarColor profilePhoto emailVerified following")
+        .select("username displayName avatarColor profilePhoto emailVerified following isBot botLabel")
         .limit(50),
     ]);
 
@@ -213,6 +242,8 @@ export const searchUsers = async (req, res) => {
           avatarColor: user.avatarColor,
           profilePhoto: user.profilePhoto,
           emailVerified: Boolean(user.emailVerified),
+          isBot: Boolean(user.isBot),
+          botLabel: user.botLabel || "",
           isFollowing,
           canMessage: isFollowing &&
             user.following.some((id) => id.toString() === viewer._id.toString()),

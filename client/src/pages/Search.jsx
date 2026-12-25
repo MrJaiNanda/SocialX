@@ -5,6 +5,7 @@ import api from "../api/axios.js";
 import Avatar from "../components/Avatar.jsx";
 import VerificationBadges from "../components/VerificationBadges.jsx";
 import PostCard from "../components/PostCard.jsx";
+import BotBadge from "../components/BotBadge.jsx";
 
 export default function Search() {
   const [searchParams] = useSearchParams();
@@ -164,6 +165,7 @@ export default function Search() {
                     <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
                       <span className="truncate">{profile.displayName || profile.username}</span>
                       <VerificationBadges emailVerified={profile.emailVerified} />
+                      <BotBadge isBot={profile.isBot} botLabel={profile.botLabel} />
                     </span>
                     <span className="mt-0.5 block truncate text-sm text-subtext">@{profile.username}</span>
                   </span>

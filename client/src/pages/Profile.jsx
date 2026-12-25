@@ -10,6 +10,8 @@ import VerificationBadges from "../components/VerificationBadges.jsx";
 import ReportModal from "../components/ReportModal.jsx";
 import MessageUserButton from "../components/MessageUserButton.jsx";
 import { preparePhoto } from "../utils/media.js";
+import BotBadge from "../components/BotBadge.jsx";
+import { requireAuthAction } from "../utils/authGate.js";
 
 export default function Profile() {
   const { username } = useParams();
@@ -238,8 +240,14 @@ export default function Profile() {
               <VerificationBadges
                 emailVerified={profile.emailVerified}
               />
+              <BotBadge isBot={profile.isBot} botLabel={profile.botLabel} />
             </h1>
             <p className="text-sm text-subtext">@{profile.username}</p>
+            {profile.isBot && (
+              <p className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                Automated account — posts and replies are generated for testing or community updates.
+              </p>
+            )}
             <p className="text-sm text-subtext">
               Joined {new Date(profile.createdAt).toLocaleDateString(undefined, {
                 month: "long",
@@ -294,6 +302,15 @@ export default function Profile() {
                   <MessageUserButton username={profile.username} />
                 )}
               </div>
+            )}
+            {!user && !isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => requireAuthAction("follow this account")}
+                className="mt-3 min-h-10 rounded-full bg-brand-fill px-5 text-sm font-semibold text-white hover:bg-brand-dark"
+              >
+                Follow
+              </button>
             )}
             {user && !isOwnProfile && (
               <details className="relative mt-3 inline-block">

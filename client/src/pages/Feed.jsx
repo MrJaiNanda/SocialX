@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import PostForm from "../components/PostForm.jsx";
 import PostCard from "../components/PostCard.jsx";
 import AppSetupPrompt from "../components/AppSetupPrompt.jsx";
+import { Link } from "react-router-dom";
 
 const FEED_REFRESH_INTERVAL = 30_000;
 
@@ -19,15 +20,13 @@ export default function Feed() {
   const [nextCursor, setNextCursor] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState("");
+  const [includeBots, setIncludeBots] = useState(() =>
+    localStorage.getItem("socialx_include_bots") !== "false"
+  );
   const generation = useRef(0);
   const loadedMore = useRef(false);
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return undefined;
-    }
-
     let active = true;
     generation.current += 1;
     loadedMore.current = false;
@@ -41,7 +40,9 @@ export default function Feed() {
       if (requestInFlight || (!initialLoad && document.visibilityState === "hidden")) return;
       requestInFlight = true;
       try {
-        const res = await api.get("/posts", { params: { feed: feedType } });
+        const res = await api.get("/posts", {
+          params: { feed: feedType, includeBots: includeBots ? "true" : "false" },
+        });
         if (!active) return;
         setPosts((previous) => loadedMore.current
           ? mergePosts(res.data.posts, previous)
@@ -73,7 +74,7 @@ export default function Feed() {
       clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [feedType, user?.id, interestsKey]);
+  }, [feedType, includeBots, user?.id, interestsKey]);
 
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return;
@@ -81,7 +82,9 @@ export default function Feed() {
     setLoadingMore(true);
     setMoreError("");
     try {
-      const { data } = await api.get("/posts", { params: { feed: feedType, cursor: nextCursor } });
+      const { data } = await api.get("/posts", {
+        params: { feed: feedType, cursor: nextCursor, includeBots: includeBots ? "true" : "false" },
+      });
       if (currentGeneration !== generation.current) return;
       loadedMore.current = true;
       setPosts((previous) => mergePosts(previous, data.posts));
@@ -109,18 +112,54 @@ export default function Feed() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
-      <PostForm onPostCreated={handlePostCreated} />
-      <AppSetupPrompt />
+      {user ? (
+        <>
+          <PostForm onPostCreated={handlePostCreated} />
+          <AppSetupPrompt />
+        </>
+      ) : (
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-brand/20 bg-brand-light p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-ink">
+            <strong>Welcome to SocialX.</strong> Browse posts freely. Join to like, comment, and follow.
+          </p>
+          <div className="flex gap-2">
+            <Link to="/login" className="rounded-full border border-brand px-4 py-2 text-sm font-semibold text-brand">Log in</Link>
+            <Link to="/register" className="rounded-full bg-brand-fill px-4 py-2 text-sm font-semibold text-white">Sign up</Link>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-4 flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-2">
+        <div>
+          <p className="text-sm font-semibold text-ink">People and automated accounts</p>
+          <p className="text-xs text-subtext">Daily bot schedule: 09:00, 12:00, 15:00, 18:00 IST</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={includeBots}
+          onClick={() => {
+            const next = !includeBots;
+            setIncludeBots(next);
+            localStorage.setItem("socialx_include_bots", String(next));
+          }}
+          className={`relative h-7 w-12 rounded-full transition-colors ${includeBots ? "bg-brand-fill" : "bg-slate-300"}`}
+        >
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${includeBots ? "left-6" : "left-1"}`} />
+        </button>
+      </div>
 
       <div
         role="tablist" onKeyDown={handleTabListKeyDown}
         aria-label="Choose feed"
         className="mb-4 grid grid-cols-2 rounded-xl border border-border bg-surface p-1 shadow-sm"
       >
-        {[
+        {(user ? [
           { id: "all", label: "For You" },
           { id: "following", label: "Following" },
-        ].map((feed) => (
+        ] : [
+          { id: "all", label: "For You" },
+        ]).map((feed) => (
           <button
             key={feed.id}
             id={`feed-tab-${feed.id}`}

@@ -11,6 +11,8 @@ import parseRichText from "../utils/parseRichText.jsx";
 import SharePost from "./SharePost.jsx";
 import CollectionPicker, { announceCollectionChange } from "./CollectionPicker.jsx";
 import { MentionTextarea, TagPeoplePicker, TaggedPeople } from "./PeopleTags.jsx";
+import BotBadge from "./BotBadge.jsx";
+import { requireAuthAction } from "../utils/authGate.js";
 
 // Turns a timestamp into something readable like "3m ago" or "Jul 12".
 function formatTime(dateString) {
@@ -186,7 +188,10 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
   };
 
   const handleLike = async () => {
-    if (!user) return;
+    if (!user) {
+      requireAuthAction("like and react");
+      return;
+    }
     // Update instantly, then confirm with the server (optimistic update)
     const wasLiked = isLiked;
     setLikes((prev) =>
@@ -203,7 +208,11 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
   };
 
   const handleBookmark = async () => {
-    if (!user || savingBookmark) return;
+    if (!user) {
+      requireAuthAction("bookmark posts");
+      return;
+    }
+    if (savingBookmark) return;
     const previousValue = isBookmarked;
     const nextValue = !previousValue;
     setBookmarkError("");
@@ -305,6 +314,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
             >
               {post.author?.username || "Unknown"}
             </Link>
+            <BotBadge isBot={post.author?.isBot} botLabel={post.author?.botLabel} />
             <div className="flex items-center gap-2">
               <span className="text-xs text-subtext">
                 {formatTime(post.createdAt)}
@@ -429,6 +439,10 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
               aria-expanded={showComments}
               aria-controls={`comments-${post._id}`}
               onClick={() => {
+                if (!user) {
+                  requireAuthAction("comment or reply");
+                  return;
+                }
                 if (showComments) setCommentMedia(null);
                 setShowComments(!showComments);
               }}
@@ -522,6 +536,7 @@ export default function PostCard({ post, onPostDeleted, onBookmarkChanged, onUse
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 bg-muted rounded-2xl px-3 py-1.5 break-words">
                           <span className="font-semibold text-ink mr-1">{c.user?.username}</span>
+                          <BotBadge isBot={c.user?.isBot} botLabel={c.user?.botLabel} />
                           {c.text && <span className="text-ink">{parseRichText(c.text)}</span>}
                           <MediaAttachment media={c.media} />
                           {c.createdAt && (

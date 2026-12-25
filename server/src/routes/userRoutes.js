@@ -22,7 +22,7 @@ import {
 
 const router = express.Router();
 
-router.get("/search", requireAuth, searchUsers);
+router.get("/search", optionalAuth, searchUsers);
 router.get("/me/bookmarks", requireAuth, getBookmarkedPosts);
 router.get("/me/bookmark-collections", requireAuth, listCollections);
 router.post("/me/bookmark-collections", requireAuth, createCollection);

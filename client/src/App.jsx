@@ -18,9 +18,11 @@ import Notifications from "./pages/Notifications.jsx";
 import PostDetail from "./pages/PostDetail.jsx";
 import DesktopInstallNotice from "./components/DesktopInstallNotice.jsx";
 import PageAnnouncement from "./components/PageAnnouncement.jsx";
+import AuthGateModal from "./components/AuthGateModal.jsx";
 
 export default function App() {
   const { user, sessionNotice, dismissSessionNotice } = useAuth();
+  window.socialxUser = Boolean(user);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [messagesCollapsed, setMessagesCollapsed] = useState(true);
@@ -66,6 +68,7 @@ export default function App() {
       )}
       {user && <InAppNotifications />}
       {user && <DesktopInstallNotice />}
+      <AuthGateModal />
       <div className={user && !messagesPage && !messagesCollapsed
         ? "xl:grid xl:gap-6 xl:pr-6 xl:grid-cols-[minmax(0,1fr)_340px]"
         : ""}>
@@ -73,15 +76,11 @@ export default function App() {
       <Routes>
         <Route
           path="/"
-          element={
-            <ProtectedRoute>
-              <Feed />
-            </ProtectedRoute>
-          }
+          element={<Feed />}
         />
         <Route
           path="/post/:id"
-          element={<ProtectedRoute><PostDetail /></ProtectedRoute>}
+          element={<PostDetail />}
         />
         <Route
           path="/settings"
@@ -93,11 +92,7 @@ export default function App() {
         />
         <Route
           path="/search"
-          element={
-            <ProtectedRoute>
-              <Search />
-            </ProtectedRoute>
-          }
+          element={<Search />}
         />
         <Route
           path="/notifications"

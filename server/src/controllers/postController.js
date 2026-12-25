@@ -25,7 +25,7 @@ import { beforePageCursor, decodePageCursor, encodePageCursor } from "../service
 
 // Shared fields to pull in for the post author and comment authors,
 // so the client always has an avatar color + username to display.
-const AUTHOR_FIELDS = "username avatarColor profilePhoto";
+const AUTHOR_FIELDS = "username avatarColor profilePhoto isBot botLabel";
 const STICKERS = new Set(["😀", "😂", "🥰", "😎", "🤔", "😭", "🎉", "🔥", "❤️", "👍", "🙌", "✨"]);
 const contentNames = { Post: "Posts", Reply: "Replies" };
 const TOPIC_STOP_WORDS = new Set([
@@ -233,6 +233,45 @@ export const getFeed = async (req, res) => {
     const feedType = req.query.feed || "all";
     if (!["all", "following"].includes(feedType)) {
       return res.status(400).json({ message: "Choose the all or following feed." });
+    }
+
+    if (!req.userId) {
+      if (feedType === "following") {
+        return res.status(401).json({ message: "Log in to view your following feed." });
+      }
+      const tag = typeof req.query.tag === "string" ? req.query.tag.trim() : "";
+      if (tag && !/^[\p{L}\p{N}_]{1,50}$/u.test(tag)) {
+        return res.status(400).json({ message: "Enter a valid hashtag." });
+      }
+      const query = {};
+      if (tag) {
+        query.$or = [
+          { hashtags: tag.toLowerCase() },
+          { text: new RegExp(`#${tag}(?![\\p{L}\\p{N}_])`, "iu") },
+        ];
+      }
+      if (cursor) query.$and = [beforePageCursor(cursor)];
+      const pageSize = 30;
+      let posts = await Post.find(query)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(pageSize + 1)
+        .populate("author", AUTHOR_FIELDS)
+        .populate("taggedUsers", AUTHOR_FIELDS)
+        .populate("comments.user", AUTHOR_FIELDS);
+      if (req.query.includeBots === "false") {
+        posts = posts.filter((post) => post.author?.isBot !== true);
+      }
+      const hasMore = posts.length > pageSize;
+      if (hasMore) posts = posts.slice(0, pageSize);
+      const nextCursor = hasMore ? encodePageCursor(posts[posts.length - 1]) : null;
+      posts = filterBlockedComments(posts, []);
+      return res.json({
+        posts: posts.map((post) => {
+          const value = post.toObject ? post.toObject() : post;
+          return { ...value, isBookmarked: false };
+        }),
+        nextCursor,
+      });
     }
 
     const [user, restrictions] = await Promise.all([

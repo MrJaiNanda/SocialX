@@ -8,6 +8,13 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "test": "node --test test/*.test.js",
+    "bot:status": "node bots/cli.js --status",
+    "bot:dry-run": "node bots/cli.js --dry-run",
+    "bot:once": "node bots/cli.js --once",
+    "bot:start": "node bots/cli.js --start",
+    "bot:test": "node --test bots/test/*.test.js",
+    "bot:mark-newsbot": "node scripts/markBots.js",
+    "bot:mark-newsbot:confirm": "node scripts/markBots.js --confirm",
     "migrate:conversation-pairs": "node src/scripts/migrateConversationPairIndex.js"
   },
   "engines": {

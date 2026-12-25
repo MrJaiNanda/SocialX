@@ -23,17 +23,20 @@ export const requireAuth = (req, res, next) => {
 };
 
 export const optionalAuth = (req, res, next) => {
+  req.user = null;
+  req.userId = null;
   const authHeader = req.headers.authorization;
   if (!authHeader) return next();
   if (!authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({ message: "Invalid authorization header." });
+    return next();
   }
 
   try {
     const decoded = verifyAuthToken(authHeader.split(" ")[1]);
     req.userId = decoded.userId;
+    req.user = decoded;
     next();
   } catch {
-    return res.status(401).json({ message: "Invalid or expired session. Please log in again." });
+    return next();
   }
 };
