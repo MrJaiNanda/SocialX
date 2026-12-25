@@ -24,3 +24,17 @@ export function dueSlots(postTimes, timezone, date = new Date()) {
   const now = localTime(timezone, date);
   return postTimes.filter((slot) => slot <= now);
 }
+
+export function resetStateForDate(state, date) {
+  if (state?.date === date) return state;
+  return {
+    key: state?.key || "daily-posts",
+    date,
+    postedSlots: [],
+    postIds: [],
+  };
+}
+
+export function accountIndexForSlot(slot, postTimes) {
+  return postTimes.indexOf(slot);
+}

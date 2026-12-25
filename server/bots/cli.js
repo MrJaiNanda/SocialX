@@ -4,7 +4,7 @@ import { loadConfig, validateLiveConfig } from "./config.js";
 import { BotApiClient } from "./apiClient.js";
 import { BotState } from "./state.js";
 import { composePost } from "./content.js";
-import { dueSlots, localDateKey, localTime } from "./scheduler.js";
+import { accountIndexForSlot, dueSlots, localDateKey, localTime, resetStateForDate } from "./scheduler.js";
 
 dotenv.config({ path: new URL("../.env", import.meta.url) });
 
@@ -21,24 +21,31 @@ async function runCycle(config, client, dryRun) {
 
   if (dryRun) {
     config.postTimes.forEach((slot, index) => {
-      console.log(`[DRY-RUN ${slot}] ${composePost(index)}`);
+      console.log(`[DRY-RUN ${slot} @${config.accounts[index].username}] ${composePost(index)}`);
     });
     return;
   }
 
-  let state = await BotState.findOne({ key: config.username }).lean();
-  if (!state || state.date !== date) {
-    state = { key: config.username, date, postedSlots: [], postIds: [] };
+  const storedState = await BotState.findOne({ key: "daily-posts" }).lean();
+  let state = resetStateForDate(storedState, date);
+  if (storedState?.date !== date) {
+    state = await BotState.findOneAndUpdate(
+      { key: "daily-posts" },
+      { $set: { date, postedSlots: [], postIds: [], updatedAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
   }
 
   const due = dueSlots(config.postTimes, config.timezone).filter((slot) => !state.postedSlots.includes(slot));
   for (const slot of due) {
-    const text = composePost((state.postIds?.length || 0) + state.postedSlots.length);
-    if (!client.token) await client.login(config.email, config.password);
-    const result = await client.createPost(text);
+    const index = accountIndexForSlot(slot, config.postTimes);
+    const account = config.accounts[index];
+    const accountClient = client.get(account);
+    const text = composePost(index);
+    const result = await accountClient.createPost(text);
     const postId = result.post?._id;
     await BotState.findOneAndUpdate(
-      { key: config.username },
+      { key: "daily-posts" },
       {
         $set: { date, updatedAt: new Date() },
         $addToSet: { postedSlots: slot },
@@ -46,7 +53,7 @@ async function runCycle(config, client, dryRun) {
       },
       { upsert: true, new: true }
     );
-    console.log(`Posted ${slot}: ${postId ? "created" : "success"}`);
+    console.log(`Posted ${slot} @${account.username}: ${postId ? "created" : "success"}`);
   }
   if (due.length === 0) {
     console.log(`No due posts for ${date}.`);
@@ -65,15 +72,17 @@ async function main() {
 
   if (statusArg) {
     console.log(JSON.stringify({
-      bot: config.username,
       enabled: config.enabled,
       dryRun: config.dryRun,
       timezone: config.timezone,
       postTimes: config.postTimes,
       apiBaseUrl: config.apiBaseUrl,
-      liveCredentialsConfigured: !/CHANGE_ME_/i.test(config.username) &&
-        !/CHANGE_ME_/i.test(config.email) &&
-        !/CHANGE_ME_/i.test(config.password),
+      accounts: config.accounts.map(({ username, email, password }) => ({
+        username,
+        credentialsConfigured: Boolean(email && password) &&
+          !/CHANGE_ME_/i.test(email) &&
+          !/CHANGE_ME_/i.test(password),
+      })),
     }, null, 2));
   }
 
@@ -97,8 +106,16 @@ async function main() {
     }
 
     await mongoose.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/socialx");
-    const client = new BotApiClient(config.apiBaseUrl);
-    await client.login(config.email, config.password);
+    const client = {
+      clients: new Map(),
+      get(account) {
+        const key = account.username.toLowerCase();
+        if (!this.clients.has(key)) {
+          this.clients.set(key, new BotApiClient(config.apiBaseUrl, account.email, account.password));
+        }
+        return this.clients.get(key);
+      },
+    };
     await runCycle(config, client, false);
 
     if (onceArg) {
